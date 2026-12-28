@@ -1083,16 +1083,24 @@ footer input {
   font-size: 13px;
   white-space: nowrap;
   color: #50627a;
-  margin-right: 22px;
+}
+.shelf-sliders {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.75vw, 34px);
+}
+main:has(.shelf-sliders) .search {
+  min-width: 0;
 }
 .tone input {
-  width: clamp(84px, 9vw, 158px);
+  width: clamp(75px, 7vw, 146px);
+  margin: 0;
   accent-color: #527ebd;
   padding: 0;
   cursor: pointer;
 }
 .tone output {
-  width: 36px;
+  width: 39px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1131,9 +1139,9 @@ main:has(.tone) .search {
   gap: 14px;
 }
 .cards .tile {
-  --art-width: 112px;
-  --top-height: 30px;
-  min-height: 151px;
+  --art-width: calc(112px * var(--scale));
+  --top-height: calc(59px * var(--scale) - 12px);
+  min-height: calc(40px + 111px * var(--scale));
   justify-content: flex-end;
   border-radius: 13px;
   box-shadow: none;
@@ -1161,8 +1169,8 @@ main:has(.tone) .search {
   position: absolute;
   right: 9px;
   top: 8px;
-  width: min(40%, var(--art-width));
-  height: 87px;
+  width: var(--art-width);
+  height: calc(87px * var(--scale));
   transition: transform 0.19s ease-out;
 }
 .cards .tile .skill-mark,
@@ -1182,7 +1190,7 @@ main:has(.tone) .search {
 }
 .cards .tile .text strong {
   position: relative;
-  font-size: 20px;
+  font-size: calc(20px * var(--scale));
   letter-spacing: -0.3px;
   color: #112b46;
   padding: 0;
@@ -1199,7 +1207,7 @@ main:has(.tone) .search {
   min-height: 1.55em;
   line-height: 1.55;
   color: #475e75;
-  font-size: 14px;
+  font-size: calc(14px * var(--scale));
   overflow: hidden;
 }
 .cards .tile .actions {
@@ -1236,40 +1244,35 @@ footer .stretch {
   overflow-wrap: anywhere;
 }
 .tabs button {
-  font-size: 14px;
+  font-size: calc(14px * var(--scale));
 }
 @media (min-width: 1430px) {
   .cards .tile {
-    --art-width: 129px;
-  }
-  .cards .tile .art,
-  .cards .tile .skill-mark {
-    width: min(39%, var(--art-width));
-    height: 98px;
-  }
-}
-@media (max-width: 1160px) {
-  .tone {
-    margin-right: 10px;
+    --art-width: calc(129px * var(--scale));
+    --top-height: calc(70px * var(--scale) - 12px);
   }
   .cards .tile .art,
   .cards .tile .skill-mark {
     width: var(--art-width);
-    height: 72px;
+    height: calc(98px * var(--scale));
+  }
+}
+@media (max-width: 1160px) {
+  .cards .tile .art,
+  .cards .tile .skill-mark {
+    width: var(--art-width);
+    height: calc(72px * var(--scale));
   }
   .cards .tile .text strong {
     max-width: 100%;
-    font-size: 18px;
+    font-size: calc(18px * var(--scale));
   }
   .cards .tile {
-    --top-height: 65px;
-    --art-width: 90px;
+    --top-height: calc(72px * var(--scale) - 7px);
+    --art-width: calc(90px * var(--scale));
   }
 }
 @media (max-width: 1020px) {
-  .tone {
-    display: none;
-  }
   main:has(.tone) .search {
     flex: 1;
     min-width: 0;
@@ -1500,7 +1503,7 @@ footer .stretch {
   flex: none;
   min-width: 0;
   gap: 6px;
-  line-height: 20px;
+  line-height: max(20px, 1.33em);
   padding: 3px 5px;
   margin: -4px 0 5px;
   text-align: left;
@@ -1558,5 +1561,94 @@ footer .stretch {
   .rescan .scan-progress {
     padding-left: 0;
     border: 0;
+  }
+}
+
+.cards .tile .card-alias {
+  font-size: calc(13px * var(--scale));
+}
+.cards .tile :is(.card-alias.named, .alias-input) {
+  font-size: calc(15px * var(--scale));
+}
+.cards .tile .card-alias svg {
+  width: calc(14px * var(--scale));
+  height: calc(14px * var(--scale));
+  max-width: none;
+  max-height: none;
+}
+.cards .card-alias {
+  user-select: none;
+  touch-action: manipulation;
+}
+.cards .alias-input {
+  width: 100%;
+  user-select: text;
+  color: #193f72;
+  background: white;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.cards .alias-input:read-only {
+  opacity: 0.7;
+}
+@media (max-width: 1320px) {
+  main:has(.library) header:has(.shelf-sliders) {
+    gap: 12px;
+  }
+  .shelf-sliders {
+    gap: 14px;
+  }
+  .tone {
+    gap: 5px;
+  }
+  main:has(.shelf-sliders) .search kbd {
+    display: none;
+  }
+}
+@media (max-width: 1210px) {
+  main:has(.library) header:has(.shelf-sliders) {
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+  .shelf-sliders {
+    order: 2;
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    gap: 28px;
+  }
+  .tone input {
+    width: clamp(92px, 16vw, 160px);
+  }
+}
+@media (max-width: 660px) {
+  .shelf-sliders {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .tone {
+    flex: 1 1 150px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .tone input {
+    flex: 1;
+    width: 56px;
+  }
+  .tone output {
+    width: 34px;
+  }
+}
+@media (max-width: 520px) {
+  .cards .tile .card-alias {
+    max-width: calc(100% - 24px);
+  }
+  .cards .tile .card-alias + .info {
+    position: relative;
+    padding-top: calc(72px * var(--scale) + 5px);
+  }
+  .cards .tile :is(.art, .skill-mark) {
+    top: 0;
+    right: -8px;
   }
 }

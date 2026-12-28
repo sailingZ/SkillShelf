@@ -320,9 +320,121 @@ function BodyPreview({ text, jump }) {
     </div>
   );
 }
+function CardAlias({ item, onSave, tell }) {
+  const [editing, edit] = state(null);
+  const [saving, setSaving] = state(false);
+  const finishing = useRef(false);
+  const begin = () => {
+    finishing.current = false;
+    edit(item);
+  };
+  const finish = async (input, cancel = false) => {
+    if (finishing.current) return;
+    finishing.current = true;
+    const value = input.value.trim().replace(/\s+/g, " ");
+    if (cancel || value === editing.alias) {
+      edit(null);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(editing, value);
+      edit(null);
+    } catch (error) {
+      finishing.current = false;
+      tell(error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (editing)
+    return (
+      <input
+        className="card-alias alias-input"
+        autoFocus
+        aria-label={"卡片备注名 · " + item.name}
+        maxLength={24}
+        placeholder="输入备注名"
+        defaultValue={editing.alias}
+        readOnly={saving}
+        onFocus={(e) => e.target.select()}
+        onClick={(e) => e.stopPropagation()}
+        onBlur={(e) => finish(e.currentTarget)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (
+            e.key === "Enter" ||
+            e.key === "Escape" ||
+            (e.ctrlKey && e.key === "s")
+          ) {
+            e.preventDefault();
+            finish(e.currentTarget, e.key === "Escape");
+          }
+        }}
+      />
+    );
+  return (
+    <button
+      className={"card-alias" + (item.alias ? " named" : "")}
+      title={item.alias ? "双击编辑备注名 · " + item.alias : "双击添加备注名"}
+      aria-label={
+        (item.alias ? "编辑备注名" : "添加备注名") + " · " + item.name
+      }
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.detail === 0 || e.nativeEvent.pointerType === "touch") begin();
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        begin();
+      }}
+    >
+      {item.alias ? (
+        <>
+          <span>{item.alias}</span>
+          <Pencil size={13} />
+        </>
+      ) : (
+        <>
+          <Pencil size={14} />
+          <span>备注名</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+function ShelfSlider({ title, min, max, step = 1, value, preview, commit }) {
+  return (
+    <label className="tone">
+      {title}
+      <input
+        type="range"
+        aria-label={title}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={value + "%"}
+        onChange={(e) => preview(+e.target.value)}
+        onPointerUp={(e) => commit(+e.currentTarget.value)}
+        onKeyUp={(e) => {
+          if (
+            e.key.startsWith("Arrow") ||
+            ["Home", "End", "PageUp", "PageDown"].includes(e.key)
+          )
+            commit(+e.currentTarget.value);
+        }}
+      />
+      <output>{value}%</output>
+    </label>
+  );
+}
+
 function App() {
   const [data, set] = state({ items: [], errors: [] }),
-    [filter, F] = state("所有"),
+    [filter, F] = state("个人"),
     [searchInput, Q] = state(""),
     [fullText, setFullText] = state(false),
     [sort, S] = state("分类"),
@@ -342,6 +454,8 @@ function App() {
     [loaded, L] = state(false);
   const [jump, setJump] = state(null);
   const [toneDraft, setTone] = state(null);
+  const [scaleDraft, setScale] = state(null);
+  const cardScale = scaleDraft ?? data.cardScale ?? 100;
   const tone = toneDraft ?? data.tone ?? 55;
   const mix = (orig, quiet) =>
     "color-mix(in srgb, " + orig + " " + tone + "%, " + quiet + ")";
@@ -547,11 +661,12 @@ function App() {
     // Preserve enough room for both the illustration and the title.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
-      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / 275))));
+      const pitch = inRules ? 275 : Math.max(275, (275 * cardScale) / 100);
+      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / pitch))));
     });
     observer.observe(library.current);
     return () => observer.disconnect();
-  }, [filter === "记忆"]);
+  }, [filter === "记忆", inRules, cardScale]);
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -581,11 +696,19 @@ function App() {
     Q("");
     I(null);
   };
-  const fromCard = useRef(false);
-  function open(x, t = "概览", quick = false) {
+  const saveAlias = (x, alias) => {
+    // Keep the original version and hash for optimistic conflict checks.
+    const write = writes.current.then(async () => {
+      const result = await api("save", { ...x, alias, message: "" });
+      set(result);
+    });
+    writes.current = write.catch(() => {});
+    return write;
+  };
+  const editingOnPress = useRef(null);
+  function open(x, t = "概览") {
     if (!x) return;
     if (!leave()) return;
-    fromCard.current = quick;
     I(x);
     setJump(null);
     D({ ...x, message: "" });
@@ -627,7 +750,7 @@ function App() {
       const d = await api("save", draft);
       set(d);
       let x = d.items.find((i) => i.id === item.id);
-      I(fromCard.current && tab === "备注" ? null : x);
+      I(x);
       D({ ...x, message: "" });
       setJump(null);
       T(reading ? "正文" : "概览");
@@ -716,6 +839,7 @@ function App() {
     <div
       className="layout"
       style={{
+        "--scale": cardScale / 100,
         "--ink": mix("#154eac", "#b8c0ca"),
         "--mid": mix("#b5d5ff", "#f1f3f6"),
         "--light": mix("#eef5ff", "#fafbfc"),
@@ -834,27 +958,25 @@ function App() {
             </label>
             <span className="stretch" />
             {!inRules && (
-              <label className="tone">
-                图标浓度
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
+              <div className="shelf-sliders">
+                <ShelfSlider
+                  title="图标浓度"
+                  min={0}
+                  max={100}
                   value={tone}
-                  onChange={(e) => setTone(+e.target.value)}
-                  onPointerUp={(e) =>
-                    updateShelf({ tone: +e.currentTarget.value })
-                  }
-                  onKeyUp={(e) => {
-                    if (
-                      e.key.startsWith("Arrow") ||
-                      ["Home", "End", "PageUp", "PageDown"].includes(e.key)
-                    )
-                      updateShelf({ tone: +e.currentTarget.value });
-                  }}
+                  preview={setTone}
+                  commit={(tone) => updateShelf({ tone })}
                 />
-                <output>{tone}%</output>
-              </label>
+                <ShelfSlider
+                  title="卡片缩放"
+                  min={80}
+                  max={140}
+                  step={5}
+                  value={cardScale}
+                  preview={setScale}
+                  commit={(cardScale) => updateShelf({ cardScale })}
+                />
+              </div>
             )}
             <button
               className="btn rescan"
@@ -983,41 +1105,21 @@ function App() {
                                 )
                                   open(x);
                               }}
-                              onClick={() => open(x)}
+                              onPointerDown={(e) => {
+                                editingOnPress.current =
+                                  e.currentTarget.querySelector(".alias-input")
+                                    ? x.id
+                                    : null;
+                              }}
+                              onClick={() => {
+                                if (editingOnPress.current !== x.id) open(x);
+                              }}
                             >
-                              {(!x.rule || x.alias) && (
-                                <button
-                                  className={
-                                    "card-alias" + (x.alias ? " named" : "")
-                                  }
-                                  title={
-                                    x.alias
-                                      ? "编辑备注名 · " + x.alias
-                                      : "添加备注名"
-                                  }
-                                  aria-label={
-                                    (x.alias ? "编辑备注名" : "添加备注名") +
-                                    " · " +
-                                    x.name
-                                  }
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    open(x, "备注", true);
-                                  }}
-                                >
-                                  {x.alias ? (
-                                    <>
-                                      <span>{x.alias}</span>
-                                      <Pencil size={13} />
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Pencil size={14} />
-                                      <span>备注名</span>
-                                    </>
-                                  )}
-                                </button>
-                              )}
+                              <CardAlias
+                                item={x}
+                                onSave={saveAlias}
+                                tell={tell}
+                              />
                               <div className="info">
                                 <CardArt item={x} />
                                 <div className="text">
@@ -1347,7 +1449,6 @@ function App() {
                   <input
                     id="display-title"
                     maxLength={24}
-                    autoFocus={fromCard.current}
                     value={draft.alias || ""}
                     onChange={(e) => D({ ...draft, alias: e.target.value })}
                     onKeyDown={(e) => {

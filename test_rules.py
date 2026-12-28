@@ -188,6 +188,10 @@ class RuleFiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.shelf_view({"fontSize": invalid})
         v.shelf_view({"fontSize": 20})
+        for invalid in (True, 79, 141, "125", 110.5):
+            with self.assertRaises(ValueError):
+                v.shelf_view({"cardScale": invalid})
+        v.shelf_view({"cardScale": 125})
         v.shelf_view({"tone": 38})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))
         with self.assertRaises(ValueError):
@@ -199,6 +203,7 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(catalog["favorites"], [key])
         self.assertEqual(catalog["groups"][x["category"]], "closed")
         self.assertNotIn("grid", catalog)
+        self.assertEqual(catalog["cardScale"], 125)
         self.assertEqual(catalog["tone"], 38)
         self.assertEqual(catalog["fontSize"], 20)
         self.assertEqual(reloaded.head, head)

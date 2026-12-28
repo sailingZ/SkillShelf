@@ -682,6 +682,10 @@ class Vault:
             if type(d["fontSize"]) is not int or not 12 <= d["fontSize"] <= 28:
                 raise ValueError("正文字号应在 12 到 28 之间。")
             prefs["fontSize"] = d["fontSize"]
+        elif "cardScale" in d:
+            if type(d["cardScale"]) is not int or not 80 <= d["cardScale"] <= 140:
+                raise ValueError("卡片缩放应在 80% 到 140% 之间。")
+            prefs["cardScale"] = d["cardScale"]
         elif "tone" in d:
             if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:
                 raise ValueError("图标浓度应在 0 到 100 之间。")
