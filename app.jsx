@@ -246,7 +246,7 @@ function CardArt({ item }) {
     <SkillIcon item={item} />
   );
 }
-const cardName = (x) => (x.rule ? displayName(x) : x.name);
+const cardName = (x) => x.name;
 const summary = (x) =>
   x.note.trim() || (x.ai ? x.summary : x.cardSummary) || x.summary;
 function Outline({ text, points, onJump, selected }) {
@@ -375,7 +375,12 @@ function App() {
       let d = await api("list", { refresh: mode });
       set(d);
       L(true);
-      if (mode === "full") tell("清单已刷新");
+      if (mode === "full") {
+        if (!d.autoAI) tell("清单已刷新 · 自动概括未开启");
+        else if (d.queue.length)
+          tell("已扫描，正在更新 " + d.queue.length + " 份概括");
+        else tell("清单已刷新 · 无需更新概括");
+      }
     });
   }
   effect(() => {
@@ -404,7 +409,11 @@ function App() {
       const d = await api("configure", { autoAI: !data.autoAI });
       set(d);
       M("");
-      tell(d.autoAI ? "已开启 · 仅处理后续新增和更新" : "已关闭自动概括");
+      tell(
+        d.autoAI
+          ? "已开启 · 点「重新扫描」补齐已有文档的概括"
+          : "已关闭自动概括",
+      );
     });
   effect(() => {
     if (!queue.length) return;
@@ -508,6 +517,7 @@ function App() {
       fullText ? i.text : "",
       i.name,
       displayName(i),
+      i.suggestion,
       i.cardTitle,
       summary(i),
       i.summary,
@@ -571,9 +581,11 @@ function App() {
     Q("");
     I(null);
   };
-  function open(x, t = "概览") {
+  const fromCard = useRef(false);
+  function open(x, t = "概览", quick = false) {
     if (!x) return;
     if (!leave()) return;
+    fromCard.current = quick;
     I(x);
     setJump(null);
     D({ ...x, message: "" });
@@ -615,7 +627,7 @@ function App() {
       const d = await api("save", draft);
       set(d);
       let x = d.items.find((i) => i.id === item.id);
-      I(x);
+      I(fromCard.current && tab === "备注" ? null : x);
       D({ ...x, message: "" });
       setJump(null);
       T(reading ? "正文" : "概览");
@@ -845,12 +857,22 @@ function App() {
               </label>
             )}
             <button
-              className="btn"
+              className="btn rescan"
+              title={
+                data.autoAI
+                  ? "重新扫描，并用 Codex 更新缺失或过期的概括"
+                  : "重新扫描本地文件。开启 Codex 自动概括后可同步更新概括"
+              }
               disabled={!!busy}
               onClick={() => load("full")}
             >
               <RefreshCw className={busy === "scan" ? "spin" : ""} />
-              重新扫描
+              {busy === "scan" ? "扫描中" : "重新扫描"}
+              {queue.length > 0 && (
+                <span className="scan-progress" aria-live="polite">
+                  概括中 · 剩余 {queue.length}
+                </span>
+              )}
             </button>
           </header>
           <section ref={library} className="library gallery">
@@ -963,6 +985,39 @@ function App() {
                               }}
                               onClick={() => open(x)}
                             >
+                              {(!x.rule || x.alias) && (
+                                <button
+                                  className={
+                                    "card-alias" + (x.alias ? " named" : "")
+                                  }
+                                  title={
+                                    x.alias
+                                      ? "编辑备注名 · " + x.alias
+                                      : "添加备注名"
+                                  }
+                                  aria-label={
+                                    (x.alias ? "编辑备注名" : "添加备注名") +
+                                    " · " +
+                                    x.name
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    open(x, "备注", true);
+                                  }}
+                                >
+                                  {x.alias ? (
+                                    <>
+                                      <span>{x.alias}</span>
+                                      <Pencil size={13} />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Pencil size={14} />
+                                      <span>备注名</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
                               <div className="info">
                                 <CardArt item={x} />
                                 <div className="text">
@@ -1288,22 +1343,28 @@ function App() {
                     <ArrowLeft size={15} />
                     返回概览
                   </button>
-                  {!item.rule && (
-                    <>
-                      <label htmlFor="display-title">显示名称</label>
-                      <input
-                        id="display-title"
-                        maxLength={24}
-                        value={draft.alias || ""}
-                        onChange={(e) => D({ ...draft, alias: e.target.value })}
-                        placeholder={item.suggestion || item.name}
-                      />
-                      <p className="muted">
-                        留空使用默认名称「{item.suggestion || item.name}
-                        」。显示名称用于详情和搜索，卡片始终显示技能原名。
-                      </p>
-                    </>
-                  )}
+                  <label htmlFor="display-title">卡片备注名</label>
+                  <input
+                    id="display-title"
+                    maxLength={24}
+                    autoFocus={fromCard.current}
+                    value={draft.alias || ""}
+                    onChange={(e) => D({ ...draft, alias: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.nativeEvent.isComposing &&
+                        !busy
+                      ) {
+                        e.preventDefault();
+                        save();
+                      }
+                    }}
+                    placeholder="输入备注名，按回车保存"
+                  />
+                  <p className="muted">
+                    最多 24 个字，清空后保存即可移除。原名「{item.name}」保留。
+                  </p>
                   <label>自动概括</label>
                   <p>{item.summary}</p>
                   {item.recent && <p className="recent">{item.recent}</p>}
@@ -1366,7 +1427,7 @@ function App() {
                     <>
                       <h3>{past.change}</h3>
                       <p className="muted">{past.summary}</p>
-                      {!item.rule && <p>显示名称　{displayName(past)}</p>}
+                      <p>卡片备注名　{past.alias || "无"}</p>
                       <p>
                         备注　{past.note || "无"}　 ·　分类　{past.category}
                       </p>
@@ -1519,7 +1580,7 @@ function App() {
                 <p>
                   {modal.startsWith("用")
                     ? "只处理当前已保存的文档。提炼各节要点，更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
-                    : "开启后，仅自动处理之后新增或正文有变化的个人技能和可编辑的持久规则。原有文档可在概览中单独生成。"}
+                    : "开启后自动处理新增或修改的个人技能和可编辑规则。点「重新扫描」还会补齐已有文档缺失的概括和旧版章节提要。已有最新概括的文档会跳过。"}
                 </p>
                 <p className="warn">
                   通过本机 Codex CLI 的 ChatGPT 登录，将文档内容和改动片段发给

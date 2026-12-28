@@ -67,6 +67,57 @@ class RuleFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.save(x)
 
+    def test_rescan_backfill(self):
+        skill = m.HOME / ".agents/skills/sample/SKILL.md"
+        m.put(skill, "# Demo")
+        v = m.Vault(False)
+        key = "skills/sample"
+        self.assertFalse(v.rescan()["queue"])
+        v.configure_ai(True)
+        v.scan(True)
+        self.assertFalse(v.jobs)
+        cache = m.cache_file(key, v.items[key])
+        m.put(cache, m.dump({"summary": "旧"}))
+        m.put(m.cache_file('AGENTS', v.items['AGENTS']), m.dump({'summary': '全局', 'sections': []}))
+        v.prefs["rulesAI"] = False
+        self.assertEqual(v.rescan()["queue"], [key])
+        v.running = v.jobs.pop()[:2]
+        self.assertEqual(v.rescan()["queue"], [key])
+        self.assertFalse(v.jobs)
+        v.running = None
+        v.configure_ai(True)
+        expected = {k for k, x in v.items.items() if x["editable"]}
+        expected.discard('AGENTS')
+        self.assertEqual(set(v.rescan()["queue"]), expected)
+        self.assertEqual(len(v.rescan()["queue"]), len(expected))
+        for k in expected:
+            m.put(m.cache_file(k, v.items[k]), m.dump({"summary": "新", "sections": []}))
+        v.jobs.clear()
+        self.assertFalse(v.rescan()["queue"])
+        m.put(cache, "invalid")
+        self.assertEqual(v.rescan()["queue"], [key])
+        m.put(skill, "# Changed")
+        self.assertEqual(v.rescan()["queue"], [key])
+        self.assertEqual(v.jobs[0][1], v.items[key]["hash"])
+        v.configure_ai(False)
+        self.assertFalse(v.rescan()["queue"])
+        v.queue_ai(key, True)
+        self.assertEqual(v.rescan()["queue"], [key])
+
+    def test_rule_card_alias(self):
+        v = m.Vault(False)
+        key = next(k for k, x in v.items.items() if x["path"] == str(self.current))
+        x = v.items[key]
+        v.save(dict(x, alias="  手写名称 ", note="原备注"))
+        v.rescan()
+        self.assertEqual(v.items[key]["alias"], "手写名称")
+        self.assertEqual(v.items[key]["name"], x["name"])
+        self.assertEqual(m.read(self.current), "project")
+        v.save(dict(v.items[key], alias=""))
+        self.assertEqual(v.items[key]["note"], "原备注")
+        self.assertEqual(v.items[key]["alias"], "")
+        self.assertEqual(v.past(key, v.log(key)[1]["ref"])["alias"], "手写名称")
+
     def test_section_cache(self):
         skill = m.HOME / ".agents/skills/sample/SKILL.md"
         m.put(skill, "# Demo\n## 源文件\n保留原件。")

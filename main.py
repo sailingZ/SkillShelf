@@ -360,12 +360,22 @@ def cache_file(key, x):
     )
 
 
+def cached_abstract(key, x):
+    try:
+        a = json.loads(read(cache_file(key, x), "{}"))
+        if isinstance(a, dict) and isinstance(a.get("summary"), str) and a["summary"].strip():
+            return a
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
 def decorate(key, x, presets=None):
     result = x.copy()
-    f = cache_file(key, x)
+    result["alias"] = x.get("alias", "")
+    a = cached_abstract(key, x)
     generated_title = ""
-    if f.exists():
-        a = json.loads(read(f))
+    if a:
         result.update(
             summary=a["summary"], ai=True, sections=section_points(a.get("sections"))
         )
@@ -382,7 +392,6 @@ def decorate(key, x, presets=None):
             if isinstance(value, str):
                 result[field] = value.strip()
         result["suggestion"] = preset.get("title") or generated_title or x["name"]
-        result["alias"] = x.get("alias", "")
     return result
 
 
@@ -571,12 +580,7 @@ class Vault:
                 )
             ).strip()[:24] or "其他"
             mod = not old or old.get("hash") != digest
-            if (
-                mod
-                and editable
-                and self.prefs.get("autoAI")
-                and (not key.startswith("rules/") or self.prefs.get("rulesAI"))
-            ):
+            if mod and self.auto_allowed(key, editable):
                 updates.append(key)
             extra = old.get("recent", "")
             if mod and old and (editable or info):
@@ -598,18 +602,17 @@ class Vault:
                 recent=extra,
             )
             # Keep unmodified libraries byte-for-byte compatible with previous notes.
-            if kind != "规则":
-                alias = old.get("alias", "")
-                if changed:
-                    alias = " ".join(manual.get("alias", alias).split())[:24]
-                if alias or "alias" in old:
-                    obj["alias"] = alias
-                if (
-                    alias != old.get("alias", "")
-                    and not manual.get("message", "").strip()
-                    and not mod
-                ):
-                    why = "调整显示名称" + (" · " + alias if alias else " · 恢复默认")
+            alias = old.get("alias", "")
+            if changed:
+                alias = " ".join(manual.get("alias", alias).split())[:24]
+            if alias or "alias" in old:
+                obj["alias"] = alias
+            if (
+                alias != old.get("alias", "")
+                and not manual.get("message", "").strip()
+                and not mod
+            ):
+                why = "修改备注名 · " + alias if alias else "清除备注名"
             different = any(old.get(k) != v for k, v in obj.items())
             obj.update(
                 version=old.get("version", 0) + int(different),
@@ -707,12 +710,37 @@ class Vault:
         self.aierror = ""
         return self.catalog()
 
+    def auto_allowed(self, key, editable):
+        return (
+            editable and self.prefs.get("autoAI")
+            and (not key.startswith("rules/") or self.prefs.get("rulesAI"))
+        )
+
+    def rescan(self):
+        # Only an explicit rescan can backfill the existing library.
+        self.scan(True)
+        self.jobs = [
+            job for job in self.jobs
+            if self.items.get(job[0], {}).get("hash") == job[1]
+        ]
+        if self.prefs.get("autoAI"):
+            self.aierror = ""
+            for key, x in self.items.items():
+                if self.auto_allowed(key, x["editable"]):
+                    self.queue_ai(key, False)
+        return self.catalog()
+
     def queue_ai(self, key, manual):
         x = self.items[key]
         if not x["editable"]:
-            raise ValueError("只处理个人技能和全局 AGENTS.md。")
-        if not manual and cache_file(key, x).exists():
-            return
+            raise ValueError("只处理个人技能和可编辑的持久规则。")
+        if not manual:
+            if not self.auto_allowed(key, x["editable"]) or not x["text"].strip():
+                return
+            # Older summaries have no sections field. An empty list is valid
+            # for a document without headings and should not trigger retries.
+            if isinstance(cached_abstract(key, x).get("sections"), list):
+                return
         pair = (key, x["hash"])
         if self.running == pair or any(j[:2] == pair for j in self.jobs):
             return
@@ -728,7 +756,9 @@ class Vault:
                     continue
                 key, digest, manual = self.jobs.pop(0)
                 x = self.items.get(key)
-                if not x or x["hash"] != digest:
+                if not x or x["hash"] != digest or not x["editable"]:
+                    continue
+                if not manual and not self.auto_allowed(key, x["editable"]):
                     continue
                 self.running = (key, digest)
             try:
@@ -752,7 +782,7 @@ class Vault:
                             )
                 result = codex_abstract(x["text"], delta)
                 with guard:
-                    if not manual and not self.prefs.get("autoAI"):
+                    if not manual and not self.auto_allowed(key, self.items.get(key, {}).get("editable")):
                         continue
                     if (
                         self.items.get(key, {}).get("hash") != digest
@@ -791,7 +821,11 @@ class Vault:
                             else "概括超时或失败，暂用本地概括。"
                         )
                     )
-                    self.jobs.clear()
+                    # Stop on a CLI or quota failure rather than spend further
+                    # requests. A rescan retries the remaining documents.
+                    if self.jobs:
+                        self.aierror += " 剩余任务已暂停，点「重新扫描」可重试。"
+                        self.jobs.clear()
             finally:
                 with guard:
                     self.running = None
@@ -987,9 +1021,12 @@ def serve(test=False):
                     )
                 with guard:
                     if self.path == "/list":
-                        if d.get("refresh"):
-                            v.scan(d["refresh"] == "full")
-                        result = v.catalog()
+                        if d.get("refresh") == "full":
+                            result = v.rescan()
+                        else:
+                            if d.get("refresh"):
+                                v.scan()
+                            result = v.catalog()
                     elif self.path == "/folder":
                         raw = d["path"]
                         if d.get("remove"):

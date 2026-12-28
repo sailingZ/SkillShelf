@@ -1494,3 +1494,69 @@ footer .stretch {
     gap: 4px;
   }
 }
+
+.cards .card-alias {
+  align-self: flex-start;
+  flex: none;
+  min-width: 0;
+  gap: 6px;
+  line-height: 20px;
+  padding: 3px 5px;
+  margin: -4px 0 5px;
+  text-align: left;
+  color: #7588a0;
+  font-size: 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cards .tile .card-alias {
+  margin-left: 24px;
+  max-width: calc(100% - var(--art-width) - 24px);
+}
+.cards .tile .card-alias + .info {
+  padding-top: max(0px, calc(var(--top-height) - 27px));
+}
+.cards .card-alias.named {
+  color: #2c5387;
+  font-weight: 600;
+  font-size: 15px;
+}
+.cards .card-alias:hover,
+.cards .card-alias:focus-visible {
+  color: var(--a);
+  background: #eaf2ff;
+}
+.cards .card-alias span {
+  min-width: 0;
+}
+@media (hover: hover) {
+  .cards .entry:not(:hover):not(:focus-within) .card-alias:not(.named) span,
+  .cards .entry:not(:hover):not(:focus-within) .card-alias.named svg {
+    visibility: hidden;
+  }
+}
+.rescan {
+  flex-shrink: 0;
+}
+.rescan .scan-progress {
+  color: var(--a);
+  border-left: 1px solid var(--b);
+  padding-left: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1240px) {
+  .rescan:has(.scan-progress) {
+    height: auto;
+    padding-block: 4px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .rescan:has(.scan-progress) svg {
+    display: none;
+  }
+  .rescan .scan-progress {
+    padding-left: 0;
+    border: 0;
+  }
+}
