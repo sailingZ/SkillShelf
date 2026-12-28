@@ -1188,45 +1188,49 @@ main:has(.elements-toggle) .search {
 .gallery .cards {
   gap: 14px;
 }
+.library.skill-gallery {
+  max-width: 1198px;
+  width: 92.8%;
+  padding-inline: 0;
+}
+.skill-gallery .cards {
+  grid-template-columns: repeat(var(--columns), minmax(0, 390px));
+}
 .cards .tile {
-  /* Card geometry is independent of the content scale. */
-  container-type: inline-size;
-  --art-width: calc(min(32cqw, 112px) * var(--art-scale));
-  /* Leave the full caption width available below a shorter illustration. */
-  --caption-gap: calc(
-    128px - 18.2px * var(--description-scale) - var(--art-width) * 102 / 132
-  );
-  height: 151px;
-  justify-content: space-between;
+  --art-width: calc(100px * var(--art-scale));
+  --label-inset: calc(var(--art-width) + var(--icon-gap));
+  height: 130px;
   border-radius: 13px;
   box-shadow: none;
-  padding: 17px 18px 11px;
+  padding: 0 16px;
   overflow: hidden;
   border-color: #d9e1e9;
 }
 .cards .tile:hover,
-.cards .tile:focus-visible {
+.cards .tile:focus-within {
   background: #f6faff;
   border-color: #195dd4;
   box-shadow: none;
 }
 .cards .tile .info {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
+  padding-left: var(--label-inset);
+  margin-top: 3px;
   align-items: stretch;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--text-gap);
   width: 100%;
   min-height: 0;
 }
 .cards .tile .art,
 .cards .tile .skill-mark {
   position: absolute;
-  right: 9px;
-  top: 8px;
+  left: 16px;
+  top: 12px;
   width: var(--art-width);
-  height: calc(var(--art-width) * 102 / 132);
-  transition: transform 0.19s ease-out;
+  height: var(--art-width);
 }
 .cards .tile .skill-mark,
 .dhead .skill-mark {
@@ -1240,17 +1244,13 @@ main:has(.elements-toggle) .search {
   stroke-width: 1.35;
   fill: var(--light);
 }
-.cards .tile:hover :is(.art, .skill-mark) {
-  transform: translateY(-3px) rotate(-3deg);
-}
 .cards .tile .text strong {
   position: relative;
   font-size: calc(20px * var(--name-scale));
   letter-spacing: -0.3px;
   color: #112b46;
   padding: 0;
-  max-width: calc(100% - var(--art-width));
-  line-height: clamp(1.12em, 22.4px, 1.3em);
+  line-height: var(--name-line);
   flex: none;
 }
 .cards .tile .text strong span {
@@ -1263,12 +1263,9 @@ main:has(.elements-toggle) .search {
 .cards .tile .text .desc {
   flex: none;
   min-height: 0;
-  max-width: calc(
-    100% - clamp(0px, -1000 * var(--caption-gap), var(--art-width))
-  );
   display: block;
   white-space: nowrap;
-  line-height: 1.3;
+  line-height: var(--desc-line);
   color: #475e75;
   font-size: calc(14px * var(--description-scale));
   overflow: hidden;
@@ -1277,11 +1274,12 @@ main:has(.elements-toggle) .search {
   margin: 0;
   border: 0;
   padding: 0;
+  flex: 0 1 var(--bottom);
+  min-height: 0;
 }
 .cards .tile .actions .star {
-  left: 9px;
-  right: auto;
-  top: 9px;
+  right: 7px;
+  top: 7px;
   width: 34px;
   height: 34px;
 }
@@ -1308,19 +1306,6 @@ footer .stretch {
 }
 .tabs button {
   font-size: 14px;
-}
-@media (min-width: 1430px) {
-  .cards .tile {
-    --art-width: calc(min(32cqw, 129px) * var(--art-scale));
-  }
-}
-@media (max-width: 1160px) {
-  .cards .tile .text strong {
-    font-size: calc(18px * var(--name-scale));
-  }
-  .cards .tile {
-    --art-width: calc(min(32cqw, 90px) * var(--art-scale));
-  }
 }
 @media (max-width: 1020px) {
   main:has(.tone) .search {
@@ -1369,11 +1354,6 @@ footer .stretch {
   }
   main:has(.tone) .search {
     flex: 1 0 100%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cards .tile:hover :is(.art, .skill-mark) {
-    transform: none;
   }
 }
 
@@ -1563,11 +1543,15 @@ footer .stretch {
   overflow-wrap: anywhere;
 }
 .cards .tile .card-alias {
-  margin: calc(var(--alias-top) - 17px) 0 0 24px;
+  margin: var(--alias-top) 0 0 var(--label-inset);
   height: var(--alias-height);
   line-height: 1.2;
-  padding-block: 0;
-  max-width: calc(100% - var(--art-width) - 24px);
+  padding: 0;
+  max-width: calc(100% - var(--label-inset) - 31px);
+}
+.cards .tile .alias-input {
+  border: 0;
+  outline: 1px solid #6495f3;
 }
 .cards .tile .card-alias span {
   overflow: hidden;

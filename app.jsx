@@ -390,15 +390,11 @@ function CardAlias({ item, onSave, tell }) {
   return (
     <button
       className={"card-alias" + (item.alias ? " named" : "")}
-      title={item.alias ? "双击编辑备注名 · " + item.alias : "双击添加备注名"}
+      title={item.alias ? "单击编辑备注名 · " + item.alias : "单击添加备注名"}
       aria-label={
         (item.alias ? "编辑备注名" : "添加备注名") + " · " + item.name
       }
       onClick={(e) => {
-        e.stopPropagation();
-        if (e.detail === 0 || e.nativeEvent.pointerType === "touch") begin();
-      }}
-      onDoubleClick={(e) => {
         e.stopPropagation();
         begin();
       }}
@@ -490,15 +486,24 @@ function App() {
   const style = { ...defaultStyle, ...data.cardStyle, ...styleDraft };
   const scale = (part) =>
     ((data.cardBase?.[part] ?? 100) * style[part]) / 10000;
-  // Reserve space for the alias and caption even at maximum magnification.
-  const aliasHeight = Math.max(30, 18.6 * scale("alias"));
-  const aliasTop = aliasHeight > 36 ? 7 : 11;
+  // At large sizes, spend the available height on text before margins.
+  const aliasHeight = Math.max(30, 18 * scale("alias"));
   const nameLine = Math.max(
     1.12 * 20 * scale("name"),
-    Math.min(22.4, 1.3 * 20 * scale("name")),
+    Math.min(23, 1.3 * 20 * scale("name")),
   );
-  const room = 134 - aliasTop - aliasHeight - 18.2 * scale("description");
-  const titleLines = Math.max(1, Math.min(3, Math.floor(room / nameLine)));
+  const descLine = Math.min(
+    1.3 * 14 * scale("description"),
+    Math.max(20, 1.16 * 14 * scale("description")),
+  );
+  const spare = 128 - aliasHeight - nameLine - descLine;
+  const aliasTop = Math.min(33 - aliasHeight / 2, spare * 0.3);
+  const bottom = Math.min(14, spare * 0.38);
+  const textGap = Math.min(4, spare * 0.18);
+  const titleLines =
+    128 - aliasTop - aliasHeight - descLine - textGap - 4 >= 2 * nameLine + 3
+      ? 2
+      : 1;
   const mix = (orig, quiet) =>
     "color-mix(in srgb, " + orig + " 22%, " + quiet + ")";
 
@@ -706,14 +711,22 @@ function App() {
   const [columns, setColumns] = state(3);
   effect(() => {
     if (!library.current) return;
-    // Preserve enough room for both the illustration and the title.
+    // Derive one column count for the entire library, including short groups.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
-      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / 275))));
+      setColumns(
+        Math.max(
+          1,
+          Math.min(
+            3,
+            Math.floor((width + 14) / (inRules && !query ? 275 : 334)),
+          ),
+        ),
+      );
     });
     observer.observe(library.current);
     return () => observer.disconnect();
-  }, [filter === "记忆"]);
+  }, [filter === "记忆", inRules, !!query]);
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -1082,7 +1095,9 @@ function App() {
           </header>
           <section
             ref={library}
-            className="library gallery"
+            className={
+              "library gallery" + (inRules && !query ? "" : " skill-gallery")
+            }
             style={{
               "--alias-scale": scale("alias"),
               "--alias-height": aliasHeight + "px",
@@ -1091,6 +1106,11 @@ function App() {
               "--description-scale": scale("description"),
               "--art-scale": style.showArt ? scale("art") : 0,
               "--title-lines": titleLines,
+              "--name-line": nameLine + "px",
+              "--desc-line": descLine + "px",
+              "--text-gap": textGap + "px",
+              "--bottom": bottom + "px",
+              "--icon-gap": style.showArt ? "10px" : "0px",
             }}
           >
             <div className="toolbar">
@@ -1179,10 +1199,7 @@ function App() {
                         <div
                           className="cards"
                           style={{
-                            "--columns":
-                              grouped && entries.length > 1
-                                ? Math.min(entries.length, columns)
-                                : columns,
+                            "--columns": columns,
                           }}
                         >
                           {entries.map((x) => (
