@@ -1071,4 +1071,4 @@ if __name__ == "__main__":
         ):
             put(ROOT / "error.txt", msg)
             raise
-        ctypes.windll.user32.MessageBoxW(0, msg, "Skill 书架", 16)
+        ctypes.windll.user32.MessageBoxW(0, msg, "Codex 个性化管理", 16)

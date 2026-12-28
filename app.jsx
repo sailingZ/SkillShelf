@@ -61,8 +61,6 @@ import {
   Check,
   Search,
   RefreshCw,
-  LayoutGrid,
-  Rows3,
   Folder,
   Clock,
   Copy,
@@ -98,7 +96,7 @@ const api = async (name, data = {}) => {
     headers: { "Content-Type": "application/json", "X-Key": key },
     body: JSON.stringify(data),
   });
-  if (r.status === 403) throw Error("请重新启动 Skill 书架。");
+  if (r.status === 403) throw Error("请重新启动 Codex 个性化管理。");
   const v = await r.json();
   if (!r.ok) throw Error(v.error);
   return v;
@@ -362,7 +360,6 @@ function App() {
     };
   }, [data, item]);
   const { items, errors, favorites = [], groups = {} } = data;
-  const [grid, setGrid] = state(true);
   const stars = new Set(favorites);
   const isFavorite = (x) => !x.rule && stars.has(x.id);
   // A background scan must not swallow a click. Serialize only view changes.
@@ -428,9 +425,7 @@ function App() {
               a.category.localeCompare(b.category, "zh-CN")
             : 0) ||
           (sort === "名称"
-            ? grid
-              ? headline(a).localeCompare(headline(b), "zh-CN")
-              : displayName(a).localeCompare(displayName(b), "zh-CN")
+            ? headline(a).localeCompare(headline(b), "zh-CN")
             : a.name.localeCompare(b.name)),
     );
   function matches(i) {
@@ -463,7 +458,7 @@ function App() {
   const library = useRef();
   const [columns, setColumns] = state(3);
   effect(() => {
-    if (!library.current || !grid) return;
+    if (!library.current) return;
     // Preserve enough room for both the illustration and the title.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
@@ -471,8 +466,7 @@ function App() {
     });
     observer.observe(library.current);
     return () => observer.disconnect();
-  }, [grid, filter === "记忆"]);
-  const previewLimit = 4;
+  }, [filter === "记忆"]);
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -643,7 +637,7 @@ function App() {
           <b>
             <Layers size={23} />
           </b>
-          Skill 书架
+          Codex 个性化管理
         </div>
         <div className="navs">
           {nav("常用", "我的常用", <Star />, items.filter(isFavorite).length)}
@@ -749,7 +743,7 @@ function App() {
               含正文
             </label>
             <span className="stretch" />
-            {grid && !inRules && (
+            {!inRules && (
               <label className="tone">
                 图标浓度
                 <input
@@ -781,10 +775,7 @@ function App() {
               重新扫描
             </button>
           </header>
-          <section
-            ref={library}
-            className={grid ? "library gallery" : "library"}
-          >
+          <section ref={library} className="library gallery">
             <div className="toolbar">
               <h1>{label}</h1>
               <b className="count">{view.length}</b>
@@ -814,24 +805,6 @@ function App() {
                 <option value="名称">按名称</option>
                 <option>最近更新</option>
               </select>
-              <div className="toggle" role="group" aria-label="显示方式">
-                <button
-                  title="卡片视图"
-                  aria-pressed={grid}
-                  className={grid ? "on" : ""}
-                  onClick={() => setGrid(true)}
-                >
-                  <LayoutGrid /> <span>卡片</span>
-                </button>
-                <button
-                  title="列表视图"
-                  aria-pressed={!grid}
-                  className={!grid ? "on" : ""}
-                  onClick={() => setGrid(false)}
-                >
-                  <Rows3 /> <span>列表</span>
-                </button>
-              </div>
             </div>
             {inRules && !query && (
               <div className="ruleinfo">
@@ -864,19 +837,7 @@ function App() {
             ) : (
               <div className={grouped ? "sections" : "flat"}>
                 {[...sections].map(([category, entries]) => {
-                  const mode =
-                    grouped && Object.hasOwn(groups, category)
-                      ? groups[category]
-                      : grouped
-                        ? "preview"
-                        : "all";
-                  const closed = mode === "closed";
-                  const limited =
-                    !grid && grouped && entries.length > previewLimit;
-                  const visible =
-                    limited && mode === "preview"
-                      ? entries.slice(0, previewLimit)
-                      : entries;
+                  const closed = grouped && groups[category] === "closed";
                   const setMode = (next) =>
                     updateShelf({ groups: { [category]: next } });
                   return (
@@ -889,13 +850,8 @@ function App() {
                             "--wash": paint(category)[1],
                           }}
                           aria-expanded={!closed}
-                          onClick={() => setMode(closed ? "preview" : "closed")}
+                          onClick={() => setMode(closed ? "all" : "closed")}
                         >
-                          {grid ? (
-                            <span className="category-bar" />
-                          ) : (
-                            <Icon c={category} />
-                          )}
                           <strong>{category}</strong>
                           <small>{entries.length}</small>
                           <span className="stretch" />
@@ -903,191 +859,163 @@ function App() {
                         </button>
                       )}
                       {!closed && (
-                        <>
-                          <div
-                            className={grid ? "cards" : "rows"}
-                            style={
-                              grid
-                                ? {
-                                    "--columns":
-                                      grouped && visible.length > 1
-                                        ? Math.min(visible.length, columns)
-                                        : columns,
-                                  }
-                                : undefined
-                            }
-                          >
-                            {visible.map((x) => (
-                              <div
-                                key={x.id}
-                                className={
-                                  "row entry" + (!x.rule && grid ? " tile" : "")
-                                }
-                                aria-label={
-                                  grid && !x.rule ? headline(x) : displayName(x)
-                                }
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                  if (
-                                    e.key === "Enter" &&
-                                    e.target === e.currentTarget
-                                  )
-                                    open(x);
-                                }}
-                                onClick={() => open(x)}
-                              >
-                                <div className="info">
-                                  {grid ? (
-                                    <CardArt item={x} />
-                                  ) : (
-                                    <SkillIcon item={x} />
-                                  )}
-                                  <div className="text">
-                                    <strong>
-                                      <span title={x.name}>
-                                        {grid && !x.rule
-                                          ? headline(x)
-                                          : displayName(x)}
-                                      </span>
-                                      {queue.includes(x.id) ? (
-                                        <LoaderCircle
-                                          className="spin"
-                                          size={14}
-                                        />
-                                      ) : null}
-                                      {x.enabled === false && (
-                                        <small> · 已停用</small>
-                                      )}
-                                      {!x.editable && <LockKeyhole size={12} />}
-                                    </strong>
-                                    {x.rule && (
-                                      <div className="ruleline">
-                                        {x.rule.mirror && (
-                                          <span>同步镜像 · 只读</span>
-                                        )}
-                                        {x.rule.shared > 0 && (
-                                          <span>
-                                            {x.rule.shared} 个对话使用
-                                            {x.rule.aliases.length
-                                              ? "这些目录"
-                                              : "该目录"}
-                                          </span>
-                                        )}
-                                        {x.rule.aliases.length > 0 && (
-                                          <span>
-                                            {x.rule.aliases.length + 1} 个路径
-                                          </span>
-                                        )}
-                                        {x.rule.hint && (
-                                          <span>{x.rule.hint}</span>
-                                        )}
-                                      </div>
+                        <div
+                          className="cards"
+                          style={{
+                            "--columns":
+                              grouped && entries.length > 1
+                                ? Math.min(entries.length, columns)
+                                : columns,
+                          }}
+                        >
+                          {entries.map((x) => (
+                            <div
+                              key={x.id}
+                              className={
+                                x.rule ? "row entry" : "row entry tile"
+                              }
+                              aria-label={
+                                x.rule
+                                  ? displayName(x)
+                                  : headline(x) === x.name
+                                    ? x.name
+                                    : headline(x) + " · " + x.name
+                              }
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (
+                                  e.key === "Enter" &&
+                                  e.target === e.currentTarget
+                                )
+                                  open(x);
+                              }}
+                              onClick={() => open(x)}
+                            >
+                              {!x.rule && headline(x) !== x.name && (
+                                <span className="skill-name" title={x.name}>
+                                  {x.name}
+                                </span>
+                              )}
+                              <div className="info">
+                                <CardArt item={x} />
+                                <div className="text">
+                                  <strong>
+                                    <span title={x.name}>
+                                      {!x.rule ? headline(x) : displayName(x)}
+                                    </span>
+                                    {queue.includes(x.id) ? (
+                                      <LoaderCircle
+                                        className="spin"
+                                        size={14}
+                                      />
+                                    ) : null}
+                                    {x.enabled === false && (
+                                      <small> · 已停用</small>
                                     )}
-                                    <div
-                                      className="desc"
-                                      title={x.note.trim() || x.summary}
-                                    >
-                                      {grid
-                                        ? summary(x)
-                                        : x.note.trim() || x.summary}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="actions">
-                                  {(!grid || x.rule) && (
-                                    <>
-                                      {!grouped &&
-                                        (query || filter !== x.category) && (
-                                          <span
-                                            className="chip"
-                                            style={{
-                                              color: paint(x.category)[0],
-                                              background: paint(x.category)[1],
-                                            }}
-                                          >
-                                            {x.category}
-                                          </span>
-                                        )}
-                                      {sort === "最近更新" && (
-                                        <span className="date">
-                                          {fmt(x.mtime)}
+                                    {!x.editable && <LockKeyhole size={12} />}
+                                  </strong>
+                                  {x.rule && (
+                                    <div className="ruleline">
+                                      {x.rule.mirror && (
+                                        <span>同步镜像 · 只读</span>
+                                      )}
+                                      {x.rule.shared > 0 && (
+                                        <span>
+                                          {x.rule.shared} 个对话使用
+                                          {x.rule.aliases.length
+                                            ? "这些目录"
+                                            : "该目录"}
                                         </span>
                                       )}
-                                      <button
-                                        className="ver"
-                                        title="查看版本历史"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          open(x, "历史");
-                                        }}
-                                      >
-                                        <History />v{x.version}
-                                      </button>
-                                      <button
-                                        className={
-                                          x.note.trim() ? "mini noted" : "mini"
-                                        }
-                                        title="编辑备注"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          open(x, "备注");
-                                        }}
-                                      >
-                                        <NotebookPen />
-                                        {grid &&
-                                          (x.note.trim() ? "已备注" : "备注")}
-                                      </button>
-                                    </>
+                                      {x.rule.aliases.length > 0 && (
+                                        <span>
+                                          {x.rule.aliases.length + 1} 个路径
+                                        </span>
+                                      )}
+                                      {x.rule.hint && (
+                                        <span>{x.rule.hint}</span>
+                                      )}
+                                    </div>
                                   )}
-                                  {!x.rule && (
-                                    <button
-                                      className="mini star"
-                                      aria-pressed={isFavorite(x)}
-                                      title={
-                                        isFavorite(x) ? "移出常用" : "加入常用"
-                                      }
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        updateShelf({
-                                          favorite: x.id,
-                                          active: !isFavorite(x),
-                                        });
-                                      }}
-                                    >
-                                      <Star
-                                        fill={
-                                          isFavorite(x)
-                                            ? "currentColor"
-                                            : "none"
-                                        }
-                                      />
-                                    </button>
-                                  )}
+                                  <div
+                                    className="desc"
+                                    title={x.note.trim() || x.summary}
+                                  >
+                                    {summary(x)}
+                                  </div>
                                 </div>
                               </div>
-                            ))}
-                          </div>
-                          {limited && (
-                            <button
-                              className="more"
-                              onClick={() =>
-                                setMode(mode === "all" ? "preview" : "all")
-                              }
-                            >
-                              <ChevronDown
-                                style={{
-                                  transform:
-                                    mode === "all" ? "rotate(180deg)" : "",
-                                }}
-                              />
-                              {mode === "all"
-                                ? "收起到前 " + previewLimit + " 个"
-                                : "再显示 " +
-                                  (entries.length - previewLimit) +
-                                  " 个"}
-                            </button>
-                          )}
-                        </>
+                              <div className="actions">
+                                {x.rule && (
+                                  <>
+                                    {!grouped &&
+                                      (query || filter !== x.category) && (
+                                        <span
+                                          className="chip"
+                                          style={{
+                                            color: paint(x.category)[0],
+                                            background: paint(x.category)[1],
+                                          }}
+                                        >
+                                          {x.category}
+                                        </span>
+                                      )}
+                                    {sort === "最近更新" && (
+                                      <span className="date">
+                                        {fmt(x.mtime)}
+                                      </span>
+                                    )}
+                                    <button
+                                      className="ver"
+                                      title="查看版本历史"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        open(x, "历史");
+                                      }}
+                                    >
+                                      <History />v{x.version}
+                                    </button>
+                                    <button
+                                      className={
+                                        x.note.trim() ? "mini noted" : "mini"
+                                      }
+                                      title="编辑备注"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        open(x, "备注");
+                                      }}
+                                    >
+                                      <NotebookPen />
+                                      {x.note.trim() ? "已备注" : "备注"}
+                                    </button>
+                                  </>
+                                )}
+                                {!x.rule && (
+                                  <button
+                                    className="mini star"
+                                    aria-pressed={isFavorite(x)}
+                                    title={
+                                      isFavorite(x) ? "移出常用" : "加入常用"
+                                    }
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      updateShelf({
+                                        favorite: x.id,
+                                        active: !isFavorite(x),
+                                      });
+                                    }}
+                                  >
+                                    <Star
+                                      fill={
+                                        isFavorite(x) ? "currentColor" : "none"
+                                      }
+                                    />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </section>
                   );
