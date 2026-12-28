@@ -1,8 +1,10 @@
+import MemoryPanel from "./MemoryPanel";
 import React, { useState as state, useEffect as effect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import MDEditor from "@uiw/react-md-editor";
 import sanitize from "rehype-sanitize";
 import {
+  Brain,
   Sparkles,
   Layers,
   Library,
@@ -162,10 +164,11 @@ function App() {
   }, []);
   effect(() => {
     const t = setInterval(() => {
-      if (!item && !modal && !document.hidden) load("auto");
+      if (!item && !modal && !document.hidden && filter !== "记忆")
+        load("auto");
     }, 18000);
     return () => clearInterval(t);
-  }, [item, modal]);
+  }, [item, modal, filter]);
   const queue = data.queue || [];
   const working = item && queue.includes(item.id);
   const generate = () =>
@@ -350,7 +353,7 @@ function App() {
         e.preventDefault();
         if (leave()) {
           I(null);
-          search.current.focus();
+          search.current?.focus();
         }
       }
       if (e.ctrlKey && e.key === "s" && item && !modal) {
@@ -450,6 +453,7 @@ function App() {
             <Shapes />,
             items.filter((i) => i.kind === "插件").length,
           )}
+          {nav("记忆", "Codex 记忆", <Brain />, null)}
           <div className="cap caprule">
             持久规则
             <button title="管理扫描目录" onClick={() => M("管理扫描目录")}>
@@ -504,188 +508,199 @@ function App() {
           </button>
         </div>
       </aside>
-      <main>
-        <header>
-          <div className="search">
-            <Search />
-            <input
-              ref={search}
-              value={query}
-              onChange={(e) => Q(e.target.value)}
-              placeholder="搜索技能、规则、备注、正文或路径"
-            />
-            {query ? (
-              <button onClick={() => Q("")}>
-                <X />
-              </button>
-            ) : (
-              <kbd>Ctrl K</kbd>
-            )}
-          </div>
-          <button
-            className="btn"
-            disabled={!!busy}
-            onClick={() => load("full")}
-          >
-            <RefreshCw className={busy === "scan" ? "spin" : ""} />
-            重新扫描
-          </button>
-        </header>
-        <section className="library">
-          <div className="toolbar">
-            <h1>{label}</h1>
-            <b className="count">{view.length}</b>
-            <span className="stretch" />
-            {inRules && !query && (
-              <button className="btn" onClick={() => M("管理扫描目录")}>
-                <Plus />
-                扫描目录
-              </button>
-            )}
-            <select
-              aria-label="排序"
-              value={sort}
-              onChange={(e) => S(e.target.value)}
-            >
-              <option value="分类">按分类排列</option>
-              <option value="名称">按名称排列</option>
-              <option>最近更新</option>
-            </select>
-            <div className="toggle">
-              <button
-                title="列表视图"
-                className={!grid ? "on" : ""}
-                onClick={() => G(false)}
-              >
-                <Rows3 />
-              </button>
-              <button
-                title="卡片视图"
-                className={grid ? "on" : ""}
-                onClick={() => G(true)}
-              >
-                <LayoutGrid />
-              </button>
-            </div>
-          </div>
-          {inRules && !query && (
-            <div className="ruleinfo">
-              {filter === "工作目录规则"
-                ? "对话工作目录中实际存在的规则文件。与项目共用时两处都可查看，编辑同一份文件。不会读取聊天正文。"
-                : filter === "全局规则"
-                  ? "同一目录优先读取非空 AGENTS.override.md，其次是 AGENTS.md。"
-                  : filter === "项目规则"
-                    ? "显示已发现的项目和子目录规则。ChatGPT 同步的镜像只读，相同镜像合并列出。"
-                    : "按文件归集全局、项目及工作目录规则。文件存在不代表当前对话已加载。重新扫描可发现新文件。"}
-            </div>
-          )}
-          {data.aierror && <p className="warn">{data.aierror}</p>}
-          {errors.map((t) => (
-            <p className="warn" key={t}>
-              {t}
-            </p>
-          ))}
-          {!loaded ? (
-            <div className="empty">{spin}正在载入本地清单</div>
-          ) : !view.length ? (
-            <div className="empty">
+      {filter === "记忆" ? (
+        <MemoryPanel
+          api={api}
+          fmt={fmt}
+          copy={copy}
+          tell={tell}
+          search={search}
+          modal={modal}
+        />
+      ) : (
+        <main>
+          <header>
+            <div className="search">
               <Search />
-              {inRules && !query
-                ? "该范围暂未找到持久规则文件"
-                : "没有找到匹配内容"}
-            </div>
-          ) : (
-            <div className={grid ? "cards" : "rows"}>
-              {!grid && (
-                <div className="row heading">
-                  <span>名称与用途</span>
-                  <span>分类</span>
-                  <span>文件更新</span>
-                  <span>版本</span>
-                </div>
+              <input
+                ref={search}
+                value={query}
+                onChange={(e) => Q(e.target.value)}
+                placeholder="搜索技能、规则、备注、正文或路径"
+              />
+              {query ? (
+                <button onClick={() => Q("")}>
+                  <X />
+                </button>
+              ) : (
+                <kbd>Ctrl K</kbd>
               )}
-              {view.map((x) => (
-                <div
-                  key={x.id}
-                  className="row entry"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && e.target === e.currentTarget)
-                      open(x);
-                  }}
-                  onClick={() => open(x)}
-                >
-                  <div className="info">
-                    <Icon c={x.category} />
-                    <div className="text">
-                      <strong>
-                        {x.name}
-                        {queue.includes(x.id) ? (
-                          <LoaderCircle className="spin" size={14} />
-                        ) : x.ai ? (
-                          <Sparkles color="#326acc" size={14} />
-                        ) : null}
-                        {x.enabled === false && <small> · 已停用</small>}
-                        {!x.editable && <LockKeyhole size={12} />}
-                      </strong>
-                      {x.rule && (
-                        <div className="ruleline">
-                          {x.rule.mirror && <span>同步镜像 · 只读</span>}
-                          {x.rule.shared > 0 && (
-                            <span>
-                              {x.rule.shared} 个对话使用
-                              {x.rule.aliases.length ? "这些目录" : "该目录"}
-                            </span>
-                          )}
-                          {x.rule.aliases.length > 0 && (
-                            <span>{x.rule.aliases.length + 1} 个路径</span>
-                          )}
-                          {x.rule.hint && <span>{x.rule.hint}</span>}
-                        </div>
-                      )}
-                      <div className="desc" title={x.summary}>
-                        {x.summary}
-                      </div>
-                      {x.note && <div className="note">{x.note}</div>}
-                      {x.recent && <div className="recent">{x.recent}</div>}
-                    </div>
-                  </div>
-                  <span
-                    className="chip"
-                    style={{
-                      color: paint(x.category)[0],
-                      background: paint(x.category)[1],
-                    }}
-                  >
-                    {x.category}
-                  </span>
-                  <span className="date">{fmt(x.mtime)}</span>
-                  <button
-                    className="ver"
-                    title="查看版本历史"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      open(x, "历史");
-                    }}
-                  >
-                    <History />v{x.version}
-                  </button>
-                  <button
-                    className="mini"
-                    title="编辑备注"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      open(x, "备注");
-                    }}
-                  >
-                    <NotebookPen />
-                  </button>
-                </div>
-              ))}
             </div>
-          )}
-        </section>
-      </main>
+            <button
+              className="btn"
+              disabled={!!busy}
+              onClick={() => load("full")}
+            >
+              <RefreshCw className={busy === "scan" ? "spin" : ""} />
+              重新扫描
+            </button>
+          </header>
+          <section className="library">
+            <div className="toolbar">
+              <h1>{label}</h1>
+              <b className="count">{view.length}</b>
+              <span className="stretch" />
+              {inRules && !query && (
+                <button className="btn" onClick={() => M("管理扫描目录")}>
+                  <Plus />
+                  扫描目录
+                </button>
+              )}
+              <select
+                aria-label="排序"
+                value={sort}
+                onChange={(e) => S(e.target.value)}
+              >
+                <option value="分类">按分类排列</option>
+                <option value="名称">按名称排列</option>
+                <option>最近更新</option>
+              </select>
+              <div className="toggle">
+                <button
+                  title="列表视图"
+                  className={!grid ? "on" : ""}
+                  onClick={() => G(false)}
+                >
+                  <Rows3 />
+                </button>
+                <button
+                  title="卡片视图"
+                  className={grid ? "on" : ""}
+                  onClick={() => G(true)}
+                >
+                  <LayoutGrid />
+                </button>
+              </div>
+            </div>
+            {inRules && !query && (
+              <div className="ruleinfo">
+                {filter === "工作目录规则"
+                  ? "对话工作目录中实际存在的规则文件。与项目共用时两处都可查看，编辑同一份文件。不会读取聊天正文。"
+                  : filter === "全局规则"
+                    ? "同一目录优先读取非空 AGENTS.override.md，其次是 AGENTS.md。"
+                    : filter === "项目规则"
+                      ? "显示已发现的项目和子目录规则。ChatGPT 同步的镜像只读，相同镜像合并列出。"
+                      : "按文件归集全局、项目及工作目录规则。文件存在不代表当前对话已加载。重新扫描可发现新文件。"}
+              </div>
+            )}
+            {data.aierror && <p className="warn">{data.aierror}</p>}
+            {errors.map((t) => (
+              <p className="warn" key={t}>
+                {t}
+              </p>
+            ))}
+            {!loaded ? (
+              <div className="empty">{spin}正在载入本地清单</div>
+            ) : !view.length ? (
+              <div className="empty">
+                <Search />
+                {inRules && !query
+                  ? "该范围暂未找到持久规则文件"
+                  : "没有找到匹配内容"}
+              </div>
+            ) : (
+              <div className={grid ? "cards" : "rows"}>
+                {!grid && (
+                  <div className="row heading">
+                    <span>名称与用途</span>
+                    <span>分类</span>
+                    <span>文件更新</span>
+                    <span>版本</span>
+                  </div>
+                )}
+                {view.map((x) => (
+                  <div
+                    key={x.id}
+                    className="row entry"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && e.target === e.currentTarget)
+                        open(x);
+                    }}
+                    onClick={() => open(x)}
+                  >
+                    <div className="info">
+                      <Icon c={x.category} />
+                      <div className="text">
+                        <strong>
+                          {x.name}
+                          {queue.includes(x.id) ? (
+                            <LoaderCircle className="spin" size={14} />
+                          ) : x.ai ? (
+                            <Sparkles color="#326acc" size={14} />
+                          ) : null}
+                          {x.enabled === false && <small> · 已停用</small>}
+                          {!x.editable && <LockKeyhole size={12} />}
+                        </strong>
+                        {x.rule && (
+                          <div className="ruleline">
+                            {x.rule.mirror && <span>同步镜像 · 只读</span>}
+                            {x.rule.shared > 0 && (
+                              <span>
+                                {x.rule.shared} 个对话使用
+                                {x.rule.aliases.length ? "这些目录" : "该目录"}
+                              </span>
+                            )}
+                            {x.rule.aliases.length > 0 && (
+                              <span>{x.rule.aliases.length + 1} 个路径</span>
+                            )}
+                            {x.rule.hint && <span>{x.rule.hint}</span>}
+                          </div>
+                        )}
+                        <div className="desc" title={x.summary}>
+                          {x.summary}
+                        </div>
+                        {x.note && <div className="note">{x.note}</div>}
+                        {x.recent && <div className="recent">{x.recent}</div>}
+                      </div>
+                    </div>
+                    <span
+                      className="chip"
+                      style={{
+                        color: paint(x.category)[0],
+                        background: paint(x.category)[1],
+                      }}
+                    >
+                      {x.category}
+                    </span>
+                    <span className="date">{fmt(x.mtime)}</span>
+                    <button
+                      className="ver"
+                      title="查看版本历史"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        open(x, "历史");
+                      }}
+                    >
+                      <History />v{x.version}
+                    </button>
+                    <button
+                      className="mini"
+                      title="编辑备注"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        open(x, "备注");
+                      }}
+                    >
+                      <NotebookPen />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+      )}
       {item && (
         <div
           className="mask"

@@ -1,3 +1,5 @@
+from memory_view import forbidden
+
 """Discover rule files from local directory metadata, never from conversation messages."""
 
 import os, json, sqlite3, tomllib, re, stat
@@ -174,6 +176,8 @@ def scan(home, data, manual):
         selected = None
         for fn in choices:
             p = d / fn
+            if forbidden(p) or forbidden(p, base):
+                continue
             try:
                 if not p.is_file() or p in files or p.is_symlink() or p.resolve() != p:
                     continue
@@ -216,7 +220,13 @@ def scan(home, data, manual):
     check(base, base, GLOBAL, "全局", DEFAULTS)
     roots = sorted(projects, key=lambda p: -len(p.parts))
     for root in roots + list(counts):
-        if root in visited or root == base or root.is_relative_to(data):
+        if (
+            root in visited
+            or root == base
+            or root.is_relative_to(data)
+            or forbidden(root)
+            or forbidden(root, base)
+        ):
             continue
         project = next((p for p in roots if root.is_relative_to(p)), None)
         scope = PROJECT if project else WORK

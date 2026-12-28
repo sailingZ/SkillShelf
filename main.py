@@ -1,3 +1,4 @@
+import memory_view
 import rules
 import sys, os, json, time, re, hashlib, subprocess, shutil, threading, webbrowser, secrets, traceback, difflib, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -376,6 +377,8 @@ class Vault:
         entries = {}
         messages = []
         for p in files:
+            if memory_view.forbidden(p) or memory_view.forbidden(p, HOME / ".codex"):
+                continue
             if (
                 not p.is_file()
                 or p in seen
@@ -860,6 +863,10 @@ def serve(test=False):
                 if size > 10000000:
                     raise ValueError("请求过大")
                 d = json.loads(self.rfile.read(size))
+                if self.path == "/memories":
+                    return self.send(
+                        "application/json", dump(memory_view.lookup(d)).encode()
+                    )
                 with guard:
                     if self.path == "/list":
                         if d.get("refresh"):
@@ -927,7 +934,15 @@ if __name__ == "__main__":
     try:
         import ctypes
 
-        if "--check" in sys.argv:
+        if "--memory-check" in sys.argv:
+            inspection = memory_view.lookup({})
+            put(
+                ROOT / "memory-check.json",
+                dump(
+                    dict(counts=inspection["counts"], warnings=inspection["warnings"])
+                ),
+            )
+        elif "--check" in sys.argv:
             v = Vault()
             put(
                 ROOT / "check.json",
@@ -963,7 +978,11 @@ if __name__ == "__main__":
                 serve()
     except Exception:
         msg = traceback.format_exc()
-        if "--check" in sys.argv or "--demo" in sys.argv:
+        if (
+            "--check" in sys.argv
+            or "--demo" in sys.argv
+            or "--memory-check" in sys.argv
+        ):
             put(ROOT / "error.txt", msg)
             raise
         ctypes.windll.user32.MessageBoxW(0, msg, "Skill 书架", 16)
