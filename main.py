@@ -637,6 +637,10 @@ class Vault:
             stars = set(prefs.get("favorites", []))
             (stars.add if d["active"] else stars.discard)(key)
             prefs["favorites"] = sorted(stars)
+        elif "fontSize" in d:
+            if type(d["fontSize"]) is not int or not 12 <= d["fontSize"] <= 28:
+                raise ValueError("正文字号应在 12 到 28 之间。")
+            prefs["fontSize"] = d["fontSize"]
         elif "tone" in d:
             if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:
                 raise ValueError("图标浓度应在 0 到 100 之间。")

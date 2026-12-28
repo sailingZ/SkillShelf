@@ -245,9 +245,29 @@ function CardArt({ item }) {
     <SkillIcon item={item} />
   );
 }
-const headline = (x) => x.alias || x.cardTitle || displayName(x);
+const cardName = (x) => (x.rule ? displayName(x) : x.name);
 const summary = (x) =>
   x.note.trim() || (x.ai ? x.summary : x.cardSummary) || x.summary;
+function BodyPreview({ text }) {
+  const metadata =
+    text.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/)?.[0] || "";
+  const body = text.slice(metadata.length);
+  return (
+    <>
+      {body.trim() && metadata ? (
+        <details className="metadata">
+          <summary>文件头信息</summary>
+          <pre>{metadata}</pre>
+        </details>
+      ) : null}
+      {body.trim() ? (
+        <MDEditor.Markdown source={body} {...opts} />
+      ) : (
+        <pre>{text}</pre>
+      )}
+    </>
+  );
+}
 function App() {
   const [data, set] = state({ items: [], errors: [] }),
     [filter, F] = state("所有"),
@@ -360,6 +380,8 @@ function App() {
     };
   }, [data, item]);
   const { items, errors, favorites = [], groups = {} } = data;
+  const reading = tab === "正文" || tab === "编辑";
+  const fontSize = data.fontSize ?? 16;
   const stars = new Set(favorites);
   const isFavorite = (x) => !x.rule && stars.has(x.id);
   // A background scan must not swallow a click. Serialize only view changes.
@@ -425,7 +447,7 @@ function App() {
               a.category.localeCompare(b.category, "zh-CN")
             : 0) ||
           (sort === "名称"
-            ? headline(a).localeCompare(headline(b), "zh-CN")
+            ? cardName(a).localeCompare(cardName(b), "zh-CN")
             : a.name.localeCompare(b.name)),
     );
   function matches(i) {
@@ -433,7 +455,7 @@ function App() {
       fullText ? i.text : "",
       i.name,
       displayName(i),
-      headline(i),
+      i.cardTitle,
       summary(i),
       i.summary,
       i.note,
@@ -540,7 +562,7 @@ function App() {
       let x = d.items.find((i) => i.id === item.id);
       I(x);
       D({ ...x, message: "" });
-      T("概览");
+      T(reading ? "正文" : "概览");
       tell("已保存 · v" + x.version);
     });
   }
@@ -874,13 +896,7 @@ function App() {
                               className={
                                 x.rule ? "row entry" : "row entry tile"
                               }
-                              aria-label={
-                                x.rule
-                                  ? displayName(x)
-                                  : headline(x) === x.name
-                                    ? x.name
-                                    : headline(x) + " · " + x.name
-                              }
+                              aria-label={cardName(x)}
                               tabIndex={0}
                               onKeyDown={(e) => {
                                 if (
@@ -891,18 +907,11 @@ function App() {
                               }}
                               onClick={() => open(x)}
                             >
-                              {!x.rule && headline(x) !== x.name && (
-                                <span className="skill-name" title={x.name}>
-                                  {x.name}
-                                </span>
-                              )}
                               <div className="info">
                                 <CardArt item={x} />
                                 <div className="text">
                                   <strong>
-                                    <span title={x.name}>
-                                      {!x.rule ? headline(x) : displayName(x)}
-                                    </span>
+                                    <span title={x.name}>{cardName(x)}</span>
                                     {queue.includes(x.id) ? (
                                       <LoaderCircle
                                         className="spin"
@@ -1032,7 +1041,12 @@ function App() {
             if (e.target === e.currentTarget) close();
           }}
         >
-          <div className="drawer" role="dialog" aria-label={displayName(item)}>
+          <div
+            className={tab === "概览" ? "drawer overview" : "drawer"}
+            style={{ "--body-size": fontSize + "px" }}
+            role="dialog"
+            aria-label={displayName(item)}
+          >
             <div className="dhead">
               <CardArt item={item} />
               <div className="stretch">
@@ -1060,24 +1074,77 @@ function App() {
                 <button
                   key={t}
                   className={
-                    tab === t || (t === "概览" && tab === "备注")
+                    tab === t ||
+                    (t === "概览" && tab === "备注") ||
+                    (t === "正文" && reading)
                       ? "active"
                       : ""
                   }
                   onClick={() => changeTab(t)}
                 >
-                  {t === "历史"
-                    ? "版本历史"
-                    : t === "正文"
-                      ? item.editable
-                        ? "编辑正文"
-                        : "查看原文"
-                      : t}
+                  {t === "历史" ? "版本历史" : t === "正文" ? "正文预览" : t}
                 </button>
               ))}
-              <span className="stretch" />
+              {reading && (
+                <div className="read-controls">
+                  <div
+                    className="font-controls"
+                    role="group"
+                    aria-label="正文字号"
+                  >
+                    <button
+                      title="减小字号"
+                      aria-label="减小字号"
+                      disabled={fontSize <= 12}
+                      onClick={() => updateShelf({ fontSize: fontSize - 1 })}
+                    >
+                      A−
+                    </button>
+                    <button
+                      title="恢复默认字号"
+                      aria-label="恢复默认字号"
+                      onClick={() => updateShelf({ fontSize: 16 })}
+                    >
+                      {fontSize}px
+                    </button>
+                    <button
+                      title="增大字号"
+                      aria-label="增大字号"
+                      disabled={fontSize >= 28}
+                      onClick={() => updateShelf({ fontSize: fontSize + 1 })}
+                    >
+                      A+
+                    </button>
+                  </div>
+                  {item.editable && (
+                    <button
+                      className="edit-body"
+                      disabled={busy === "保存中"}
+                      onClick={() => T(tab === "编辑" ? "正文" : "编辑")}
+                    >
+                      {tab === "编辑" ? (
+                        <>
+                          <ArrowLeft size={14} />
+                          返回预览
+                        </>
+                      ) : (
+                        <>
+                          <Pencil size={14} />
+                          编辑正文
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            <div key={tab} className={"pane " + (tab === "正文" ? "ed" : "")}>
+            <div
+              key={tab}
+              className={
+                "pane " +
+                (tab === "编辑" ? "ed" : tab === "正文" ? "reading" : "")
+              }
+            >
               {tab === "概览" ? (
                 <>
                   <div className="abstract">
@@ -1111,7 +1178,6 @@ function App() {
                         规则检查
                       </button>
                     )}
-                    <small>文件更新于 {fmt(item.mtime, true)}</small>
                     {item.rule && (
                       <div className="rulemeta">
                         <b>{item.rule.scope}</b>
@@ -1148,13 +1214,6 @@ function App() {
                       <p className="mynote">我的备注　{draft.note}</p>
                     )}
                   </div>
-                  <MDEditor.Markdown
-                    source={draft.text.replace(
-                      /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,
-                      "",
-                    )}
-                    {...opts}
-                  />
                 </>
               ) : tab === "备注" ? (
                 <>
@@ -1174,7 +1233,7 @@ function App() {
                       />
                       <p className="muted">
                         留空使用默认名称「{item.suggestion || item.name}
-                        」。原名仍可搜索，技能调用方式不变。
+                        」。显示名称用于详情和搜索，卡片始终显示技能原名。
                       </p>
                     </>
                   )}
@@ -1205,8 +1264,8 @@ function App() {
                     可输入新分类。备注与分类保存在本地版本库，不写入原文。
                   </p>
                 </>
-              ) : tab === "正文" ? (
-                item.editable ? (
+              ) : reading ? (
+                tab === "编辑" && item.editable ? (
                   <MDEditor
                     height="100%"
                     visibleDragbar={false}
@@ -1216,7 +1275,7 @@ function App() {
                     onChange={(s) => D({ ...draft, text: s ?? "" })}
                   />
                 ) : (
-                  <pre>{draft.text}</pre>
+                  <BodyPreview text={draft.text} />
                 )
               ) : (
                 <>
@@ -1257,7 +1316,13 @@ function App() {
                               category: past.category,
                               message: "恢复至 v" + past.version,
                             });
-                            T("概览");
+                            T(
+                              item.editable &&
+                                past.text &&
+                                past.text !== item.text
+                                ? "正文"
+                                : "概览",
+                            );
                             tell("已载入该版本，保存后才会生效");
                           }}
                         >
@@ -1323,13 +1388,15 @@ function App() {
               <button className="btn" onClick={close}>
                 关闭
               </button>
-              <button
-                disabled={!dirty || !!busy}
-                className="btn primary"
-                onClick={save}
-              >
-                {busy === "保存中" ? spin : <Save />}保存
-              </button>
+              {(dirty || tab === "备注" || tab === "编辑") && (
+                <button
+                  disabled={!dirty || !!busy}
+                  className="btn primary"
+                  onClick={save}
+                >
+                  {busy === "保存中" ? spin : <Save />}保存
+                </button>
+              )}
             </footer>
           </div>
         </div>

@@ -729,7 +729,7 @@ h2 {
   background: #f2f6fe;
   border-radius: 12px;
   padding: 16px 20px;
-  margin-bottom: 26px;
+  margin-bottom: 0;
 }
 .abstract p,
 .pane p {
@@ -766,7 +766,7 @@ h2 {
 .wmde-markdown {
   font-family: inherit !important;
   line-height: 1.9 !important;
-  font-size: 14px !important;
+  font-size: var(--body-size, 16px) !important;
 }
 .wmde-markdown h1,
 .wmde-markdown h2 {
@@ -779,7 +779,7 @@ h2 {
   padding: 8px !important;
 }
 .w-md-editor-text {
-  font-size: 14px !important;
+  font-size: var(--body-size, 16px) !important;
   line-height: 1.8 !important;
 }
 .w-md-editor-text textarea {
@@ -960,7 +960,7 @@ footer input {
 .w-md-editor-text-input,
 .w-md-editor-text-pre {
   line-height: 1.8 !important;
-  font-size: 14px !important;
+  font-size: var(--body-size, 16px) !important;
 }
 .w-md-editor-text-input {
   resize: none !important;
@@ -1132,7 +1132,7 @@ main:has(.tone) .search {
 }
 .cards .tile {
   --art-width: 112px;
-  --top-height: 60px;
+  --top-height: 30px;
   min-height: 151px;
   justify-content: flex-end;
   border-radius: 13px;
@@ -1155,21 +1155,6 @@ main:has(.tone) .search {
   gap: 5px;
   width: 100%;
   padding-top: var(--top-height);
-}
-.cards .tile .skill-name {
-  flex: none;
-  min-height: var(--top-height);
-  padding: 0 var(--art-width) 8px 27px;
-  color: #506684;
-  font:
-    500 13px/18px "Segoe UI",
-    "Microsoft YaHei UI",
-    sans-serif;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.cards .tile .skill-name + .info {
-  padding-top: 0;
 }
 .cards .tile .art,
 .cards .tile .skill-mark {
@@ -1201,11 +1186,14 @@ main:has(.tone) .search {
   letter-spacing: -0.3px;
   color: #112b46;
   padding: 0;
-  max-width: 60%;
-  line-height: 1.45;
+  max-width: calc(100% - var(--art-width));
+  line-height: 1.4;
 }
 .cards .tile .text strong span {
-  overflow: hidden;
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 .cards .tile .text .desc {
   min-height: 1.55em;
@@ -1333,5 +1321,83 @@ footer .stretch {
 @media (prefers-reduced-motion: reduce) {
   .cards .tile:hover :is(.art, .skill-mark) {
     transform: none;
+  }
+}
+
+.drawer.overview {
+  height: fit-content;
+  max-height: 90vh;
+}
+.overview .pane {
+  flex: 0 1 auto;
+  padding-block: 20px;
+}
+.overview .abstract p:last-child {
+  margin-bottom: 0;
+}
+.drawer .tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.read-controls,
+.font-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.read-controls {
+  margin-left: auto;
+}
+.font-controls {
+  border: 1px solid var(--b);
+  border-radius: 8px;
+  gap: 0;
+  overflow: hidden;
+}
+.tabs .read-controls button {
+  height: 30px;
+  border: 0;
+  font-size: 13px;
+  padding: 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+.tabs .read-controls button:not(:disabled):hover {
+  background: #eef4fc;
+  color: var(--a);
+}
+.tabs .edit-body {
+  color: var(--a);
+  border-radius: 7px;
+}
+.reading .metadata {
+  margin-bottom: 18px;
+  color: var(--m);
+  font-size: 13px;
+}
+.reading pre,
+.reading .metadata pre {
+  font-size: var(--body-size);
+}
+.reading .wmde-markdown .link {
+  font-size: inherit;
+}
+.reading .wmde-markdown {
+  overflow-wrap: anywhere;
+}
+.reading .wmde-markdown pre {
+  white-space: pre-wrap;
+}
+@media (max-width: 660px) {
+  .read-controls {
+    width: 100%;
+    justify-content: space-between;
+    padding: 7px 0;
+    gap: 4px;
+  }
+  .tabs .read-controls button {
+    padding-inline: 7px;
+  }
+  .drawer.overview {
+    max-height: 100dvh;
   }
 }
