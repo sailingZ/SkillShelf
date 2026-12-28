@@ -327,7 +327,8 @@ function App() {
       clearInterval(t);
     };
   }, [data, item]);
-  const { items, errors, grid = true, favorites = [], groups = {} } = data;
+  const { items, errors, favorites = [], groups = {} } = data;
+  const [grid, setGrid] = state(true);
   const stars = new Set(favorites);
   const isFavorite = (x) => !x.rule && stars.has(x.id);
   // A background scan must not swallow a click. Serialize only view changes.
@@ -759,7 +760,7 @@ function App() {
                   title="卡片视图"
                   aria-pressed={grid}
                   className={grid ? "on" : ""}
-                  onClick={() => updateShelf({ grid: true })}
+                  onClick={() => setGrid(true)}
                 >
                   <LayoutGrid /> <span>卡片</span>
                 </button>
@@ -767,7 +768,7 @@ function App() {
                   title="列表视图"
                   aria-pressed={!grid}
                   className={!grid ? "on" : ""}
-                  onClick={() => updateShelf({ grid: false })}
+                  onClick={() => setGrid(false)}
                 >
                   <Rows3 /> <span>列表</span>
                 </button>

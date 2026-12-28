@@ -356,6 +356,7 @@ class Vault:
         self.reg = None
         self.with_plugins = with_plugins
         self.prefs = json.loads(read(DATA / "settings.json", "{}"))
+        self.prefs.pop("grid", None)  # View mode now belongs to the open page.
         self.rulefiles = {}
         self.rulewarnings = []
         try:
@@ -641,8 +642,6 @@ class Vault:
             ):
                 raise ValueError("分类显示设置无效。")
             prefs["groups"] = {**prefs.get("groups", {}), **groups}
-        elif "grid" in d:
-            prefs["grid"] = bool(d["grid"])
         else:
             raise ValueError("没有可保存的显示设置。")
         put(DATA / "settings.json", dump(prefs))
