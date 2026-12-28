@@ -1,5 +1,6 @@
 from codex_cli import resolve_codex, child_env
 import memory_view
+from skill_trash import SkillTrash
 import rules
 import sys, os, json, time, re, hashlib, subprocess, shutil, threading, webbrowser, secrets, traceback, difflib, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -488,6 +489,7 @@ class Vault:
         except (OSError, ValueError):
             self.presets = {}
         self.manual_roots = json.loads(read(DATA / "folders.json", "[]"))
+        self.trash = SkillTrash(HOME)
         self.jobs = []
         self.running = None
         self.aierror = ""
@@ -906,8 +908,27 @@ class Vault:
                 with guard:
                     self.running = None
 
+    def trash_action(self, action, data):
+        key = data.get("id")
+        if action == "restore":
+            self.trash.restore(key)
+        elif action in ("prepare", "move"):
+            item, file = self.items.get(key), self.paths.get(key)
+            if action == "prepare":
+                return self.trash.request(item, file, data)
+            self.trash.move(item, file, data.get("token"))
+            self.jobs = [job for job in self.jobs if job[0] != key]
+            self.paths.pop(key)
+            self.items.pop(key)
+        else:
+            raise ValueError("未知的回收箱操作。")
+        self.scan()
+        return self.catalog()
+
     def catalog(self):
+        trash, trash_errors = self.trash.records()
         return dict(
+            trash=trash, trashErrors=trash_errors,
             items=[decorate(k, x, self.presets) for k, x in self.items.items()],
             queue=([self.running[0]] if self.running else [])
             + [j[0] for j in self.jobs],
@@ -1107,6 +1128,8 @@ def serve(test=False):
                             if d.get("refresh"):
                                 v.scan()
                             result = v.catalog()
+                    elif self.path in ("/trash/prepare", "/trash/move", "/trash/restore"):
+                        result = v.trash_action(self.path.split("/")[-1], d)
                     elif self.path == "/folder":
                         raw = d["path"]
                         if d.get("remove"):
@@ -1142,6 +1165,7 @@ def serve(test=False):
                     elif self.path == "/sync":
                         result = v.sync(d)
                     elif self.path == "/ping":
+                        v.trash.records()
                         result = True
                     else:
                         raise ValueError("无此操作")

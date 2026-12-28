@@ -81,6 +81,7 @@ import {
   LoaderCircle,
   Monitor,
   Archive,
+  Trash2,
 } from "lucide-react";
 import "./style.css";
 import { outline, splitBody, markPositions } from "./outline.mjs";
@@ -514,6 +515,132 @@ function ShelfSlider({
   );
 }
 
+function TrashDialog({
+  plan,
+  rows,
+  errors,
+  busy,
+  refreshing,
+  dismiss,
+  onConfirm,
+  restore,
+}) {
+  const dialog = useRef(null);
+  effect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  const [error, setError] = state("");
+  async function act(fn) {
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  return (
+    <dialog
+      className={"trash-dialog" + (plan ? " removing" : "")}
+      ref={dialog}
+      aria-labelledby="trash-heading"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) dismiss();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (!busy && e.target === dialog.current) dismiss();
+      }}
+    >
+      <div className="trash-body">
+        <div className="line">
+          <h2 id="trash-heading">{plan ? "确认删除技能？" : "回收箱"}</h2>
+          <button
+            className="mini"
+            aria-label="关闭弹窗"
+            onClick={dismiss}
+            disabled={busy}
+          >
+            <X />
+          </button>
+        </div>
+        {plan ? (
+          <>
+            <div className="trash-target">
+              <strong>{plan.name}</strong>
+              <div className="trash-path">{plan.folder}</div>
+            </div>
+            <p>
+              整个目录（共 {plan.count} 个文件）将移入回收箱。{plan.days}{" "}
+              天内可恢复，之后自动清除。备注和版本历史会保留。
+            </p>
+          </>
+        ) : (
+          <>
+            <p>删除后保留 30 天，到期自动清除。恢复时不会覆盖已有文件。</p>
+            {errors.map((s, i) => (
+              <div className="warn" key={i}>
+                {s}
+              </div>
+            ))}
+            <div className="trash-list">
+              {!rows.length && !errors.length && (
+                <div className="trash-empty">
+                  <Trash2 size={30} />
+                  回收箱是空的
+                </div>
+              )}
+              {rows.map((row) => (
+                <div className="trash-row" key={row.id}>
+                  <div>
+                    <strong>{row.alias || row.name}</strong>
+                    {row.alias && <small>　{row.name}</small>}
+                    <div className="trash-path">{row.path}</div>
+                    <small>
+                      {fmt(row.deleted, true)} 删除　·　{fmt(row.expires, true)}{" "}
+                      到期
+                    </small>
+                  </div>
+                  <button
+                    className="btn"
+                    disabled={busy || refreshing || Date.now() >= row.expires}
+                    onClick={() => act(() => restore(row))}
+                  >
+                    <RotateCcw size={15} />
+                    恢复
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {error && (
+          <div role="alert" className="warn">
+            {error}
+          </div>
+        )}
+        {plan && (
+          <div className="trash-actions">
+            <button className="btn" disabled={busy} onClick={dismiss}>
+              取消
+            </button>
+            <button
+              className="btn confirm-trash"
+              disabled={busy}
+              onClick={() => act(onConfirm)}
+            >
+              <Trash2 size={16} />
+              确认移入回收箱
+            </button>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
 function App() {
   const [data, set] = state({ items: [], errors: [] }),
     [filter, F] = state("个人"),
@@ -534,6 +661,7 @@ function App() {
     [version, V] = state(""),
     [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
+  const [trashPlan, setTrashPlan] = state(null);
   const [jump, setJump] = state(null);
   const [settingsOpen, setSettingsOpen] = state(false);
   const [styleDraft, setStyleDraft] = state({});
@@ -802,7 +930,7 @@ function App() {
     ["text", "note", "category", "alias"].some((k) => item[k] !== draft[k]);
   const leave = () => !dirty || confirm("放弃还没保存的修改？");
   const close = () => {
-    if (busy === "保存中") return;
+    if (["保存中", "核对目录", "回收箱"].includes(busy)) return;
     if (modal) {
       M("");
       return;
@@ -829,6 +957,39 @@ function App() {
     writes.current = write.catch(() => {});
     return write;
   };
+  function requestTrash() {
+    run("核对目录", async () => {
+      await writes.current;
+      const { id, name, hash, version, path } = item;
+      const plan = await api("trash/prepare", { id, hash, version, path });
+      setTrashPlan({ ...plan, id, name });
+      M("删除技能");
+    });
+  }
+  async function changeTrash(row) {
+    if (task.current) return;
+    task.current = 1;
+    B("回收箱");
+    try {
+      const next = row
+        ? await api("trash/restore", { id: row.id })
+        : await api("trash/move", { id: trashPlan.id, token: trashPlan.token });
+      set(next);
+      if (!row) {
+        pending.current++;
+        I(null);
+        setTrashPlan(null);
+        M("");
+        tell("已移入回收箱，30 天内可以恢复");
+      } else if (!next.trash.length) {
+        M("");
+        tell("已恢复 " + row.name);
+      }
+    } finally {
+      B("");
+      task.current = 0;
+    }
+  }
   const editingOnPress = useRef(null);
   function open(x, t = "概览") {
     if (!x) return;
@@ -1019,6 +1180,17 @@ function App() {
           )}
         </div>
         <div className="navbottom">
+          <button
+            className="nav"
+            onClick={() => {
+              M("回收箱");
+              load("");
+            }}
+          >
+            <Trash2 />
+            <span>回收箱</span>
+            <small>{data.trash?.length || ""}</small>
+          </button>
           <button className="nav" onClick={() => M("Codex 自动概括")}>
             <Sparkles />
             <span>Codex 概括</span>
@@ -1781,6 +1953,19 @@ function App() {
               )}
             </div>
             <footer>
+              {item.kind === "个人" &&
+                item.editable &&
+                !dirty &&
+                tab === "概览" && (
+                  <button
+                    className="btn delete-skill"
+                    onClick={requestTrash}
+                    disabled={!!busy}
+                  >
+                    <Trash2 size={15} />
+                    删除技能
+                  </button>
+                )}
               {dirty ? (
                 <input
                   className="stretch"
@@ -1813,136 +1998,153 @@ function App() {
           </div>
         </div>
       )}
-      {modal && (
-        <div className="mask center">
-          <div className="dialog">
-            <div className="line">
-              <h2>{modal}</h2>
-              <button onClick={() => M("")} disabled={!!busy}>
-                <X />
-              </button>
-            </div>
-            {modal === "管理扫描目录" ? (
-              <>
-                <p>
-                  自动检查本机 Codex
-                  的项目目录、对话工作目录和项目子目录。可额外添加一个完整的本地文件夹路径。
-                </p>
-                <input
-                  value={folderPath}
-                  placeholder="粘贴本地文件夹路径"
-                  onChange={(e) => setFolderPath(e.target.value)}
-                />
-                <p className="warn">
-                  扫描会把找到的规则文件保存在本地版本库中。手动推送到私有仓库时会包含这些文件及历史。请只添加需要管理的项目目录。
-                </p>
-                {(data.folders || []).map((p) => (
-                  <div key={p} className="line">
-                    <small style={{ overflowWrap: "anywhere" }}>{p}</small>
-                    <button
-                      disabled={!!busy}
-                      onClick={() => folderUpdate(p, true)}
-                    >
-                      移除
-                    </button>
-                  </div>
-                ))}
-                <button
-                  className="btn primary"
-                  disabled={!!busy || !folderPath.trim()}
-                  onClick={() => folderUpdate(folderPath)}
-                >
-                  {busy ? spin : <Plus />}加入扫描
+      {modal === "删除技能" || modal === "回收箱" ? (
+        <TrashDialog
+          plan={modal === "删除技能" ? trashPlan : null}
+          rows={data.trash || []}
+          errors={data.trashErrors || []}
+          busy={busy === "回收箱"}
+          refreshing={!!busy}
+          dismiss={() => {
+            M("");
+            setTrashPlan(null);
+          }}
+          onConfirm={() => changeTrash(null)}
+          restore={changeTrash}
+        />
+      ) : (
+        modal && (
+          <div className="mask center">
+            <div className="dialog">
+              <div className="line">
+                <h2>{modal}</h2>
+                <button onClick={() => M("")} disabled={!!busy}>
+                  <X />
                 </button>
-              </>
-            ) : modal.startsWith("Codex 自动") ||
-              modal.startsWith("用 Codex") ? (
-              <>
-                <p>
-                  {modal.startsWith("用")
-                    ? "只处理当前已保存的文档。提炼各节要点，更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
-                    : "开启后自动处理新增或修改的个人技能和可编辑规则。点「重新扫描」还会补齐已有文档缺失的概括和旧版章节提要。已有最新概括的文档会跳过。"}
-                </p>
-                <p className="warn">
-                  通过本机 Codex CLI 的 ChatGPT 登录，将文档内容和改动片段发给
-                  OpenAI，消耗 Codex 用量。不会调用 API Key。敏感文档请勿启用。
-                </p>
-                <p className="muted">
-                  超长文档仅发送首尾部分，未生成的章节保留本地摘录。失败时保留原概括，可手动重试。关闭开关会清空待执行的自动任务，已提交的请求仍可能计入用量。
-                </p>
-                {data.aierror && <p className="warn">{data.aierror}</p>}
-                <button
-                  className="btn primary"
-                  disabled={!!busy}
-                  onClick={modal.startsWith("用") ? generate : config}
-                >
-                  <Sparkles />
-                  {modal.startsWith("用")
-                    ? "生成本篇概括"
-                    : data.autoAI
-                      ? "关闭自动概括"
-                      : "开启自动概括"}
-                </button>
-              </>
-            ) : modal === "同步到 GitHub" ? (
-              <>
-                <p>
-                  通过 Git Credential Manager
-                  登录。将本地版本库推送至已有私有仓库的 <b>codex-shelf</b>{" "}
-                  分支，保留提交历史，不强制覆盖。
-                </p>
-                <label>私有仓库</label>
-                <input
-                  value={repo}
-                  onChange={(e) => {
-                    R(e.target.value);
-                    A(false);
-                  }}
-                  placeholder="用户名/仓库名"
-                />
-                <p className="warn">
-                  包含所有已记录的个人
-                  SKILL.md、全局规则、项目和工作目录规则（含只读镜像）、概括、自定义名称、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
-                </p>
-                <label className="confirm">
+              </div>
+              {modal === "管理扫描目录" ? (
+                <>
+                  <p>
+                    自动检查本机 Codex
+                    的项目目录、对话工作目录和项目子目录。可额外添加一个完整的本地文件夹路径。
+                  </p>
                   <input
-                    type="checkbox"
-                    checked={accepted}
-                    onChange={(e) => A(e.target.checked)}
+                    value={folderPath}
+                    placeholder="粘贴本地文件夹路径"
+                    onChange={(e) => setFolderPath(e.target.value)}
                   />
-                  我已检查内容并同意推送完整历史
-                </label>
-                <button
-                  disabled={!accepted || !repo || !!busy}
-                  className="btn primary"
-                  onClick={() =>
-                    run("推送中", async () => {
-                      const d = await api("sync", { repo, head: data.head });
-                      set(d);
-                      M("");
-                      tell("已同步到 " + d.repo);
-                    })
-                  }
-                >
-                  {busy ? spin : <CloudUpload />}确认推送
-                </button>
-              </>
-            ) : (
-              <>
-                <p>复制下方提示词，到 Codex 对话中检查。</p>
-                <textarea
-                  value={check}
-                  onChange={(e) => C(e.target.value)}
-                  rows="6"
-                />
-                <button className="btn primary" onClick={() => copy(check)}>
-                  <Copy />
-                  复制提示词
-                </button>
-              </>
-            )}
+                  <p className="warn">
+                    扫描会把找到的规则文件保存在本地版本库中。手动推送到私有仓库时会包含这些文件及历史。请只添加需要管理的项目目录。
+                  </p>
+                  {(data.folders || []).map((p) => (
+                    <div key={p} className="line">
+                      <small style={{ overflowWrap: "anywhere" }}>{p}</small>
+                      <button
+                        disabled={!!busy}
+                        onClick={() => folderUpdate(p, true)}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    className="btn primary"
+                    disabled={!!busy || !folderPath.trim()}
+                    onClick={() => folderUpdate(folderPath)}
+                  >
+                    {busy ? spin : <Plus />}加入扫描
+                  </button>
+                </>
+              ) : modal.startsWith("Codex 自动") ||
+                modal.startsWith("用 Codex") ? (
+                <>
+                  <p>
+                    {modal.startsWith("用")
+                      ? "只处理当前已保存的文档。提炼各节要点，更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
+                      : "开启后自动处理新增或修改的个人技能和可编辑规则。点「重新扫描」还会补齐已有文档缺失的概括和旧版章节提要。已有最新概括的文档会跳过。"}
+                  </p>
+                  <p className="warn">
+                    通过本机 Codex CLI 的 ChatGPT 登录，将文档内容和改动片段发给
+                    OpenAI，消耗 Codex 用量。不会调用 API
+                    Key。敏感文档请勿启用。
+                  </p>
+                  <p className="muted">
+                    超长文档仅发送首尾部分，未生成的章节保留本地摘录。失败时保留原概括，可手动重试。关闭开关会清空待执行的自动任务，已提交的请求仍可能计入用量。
+                  </p>
+                  {data.aierror && <p className="warn">{data.aierror}</p>}
+                  <button
+                    className="btn primary"
+                    disabled={!!busy}
+                    onClick={modal.startsWith("用") ? generate : config}
+                  >
+                    <Sparkles />
+                    {modal.startsWith("用")
+                      ? "生成本篇概括"
+                      : data.autoAI
+                        ? "关闭自动概括"
+                        : "开启自动概括"}
+                  </button>
+                </>
+              ) : modal === "同步到 GitHub" ? (
+                <>
+                  <p>
+                    通过 Git Credential Manager
+                    登录。将本地版本库推送至已有私有仓库的 <b>codex-shelf</b>{" "}
+                    分支，保留提交历史，不强制覆盖。
+                  </p>
+                  <label>私有仓库</label>
+                  <input
+                    value={repo}
+                    onChange={(e) => {
+                      R(e.target.value);
+                      A(false);
+                    }}
+                    placeholder="用户名/仓库名"
+                  />
+                  <p className="warn">
+                    包含所有已记录的个人
+                    SKILL.md、全局规则、项目和工作目录规则（含只读镜像）、概括、自定义名称、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
+                  </p>
+                  <label className="confirm">
+                    <input
+                      type="checkbox"
+                      checked={accepted}
+                      onChange={(e) => A(e.target.checked)}
+                    />
+                    我已检查内容并同意推送完整历史
+                  </label>
+                  <button
+                    disabled={!accepted || !repo || !!busy}
+                    className="btn primary"
+                    onClick={() =>
+                      run("推送中", async () => {
+                        const d = await api("sync", { repo, head: data.head });
+                        set(d);
+                        M("");
+                        tell("已同步到 " + d.repo);
+                      })
+                    }
+                  >
+                    {busy ? spin : <CloudUpload />}确认推送
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>复制下方提示词，到 Codex 对话中检查。</p>
+                  <textarea
+                    value={check}
+                    onChange={(e) => C(e.target.value)}
+                    rows="6"
+                  />
+                  <button className="btn primary" onClick={() => copy(check)}>
+                    <Copy />
+                    复制提示词
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )
       )}
       {msg && <div className="toast">{msg}</div>}
     </div>

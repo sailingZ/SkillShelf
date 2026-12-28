@@ -1,6 +1,6 @@
 {
   "name": "skill-shelf",
-  "version": "1.6.16",
+  "version": "1.7.0",
   "description": "Codex 个性化管理",
   "scripts": {
     "build": "esbuild app.jsx --bundle --minify --outfile=app.js --legal-comments=eof"
