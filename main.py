@@ -395,6 +395,9 @@ def decorate(key, x, presets=None):
     return result
 
 
+CARD_PARTS = ("alias", "name", "description", "art")
+
+
 class Vault:
     def __init__(self, with_plugins=True):
         REPO.mkdir(parents=True, exist_ok=True)
@@ -408,6 +411,10 @@ class Vault:
         self.with_plugins = with_plugins
         self.prefs = json.loads(read(DATA / "settings.json", "{}"))
         self.prefs.pop("grid", None)  # View mode now belongs to the open page.
+        # Use the former shared scale only when upgrading an existing library.
+        old_scale = self.prefs.pop("cardScale", 100)
+        scales = self.prefs.get("cardScales", {})
+        self.prefs["cardScales"] = {k: scales.get(k, old_scale) for k in CARD_PARTS}
         self.rulefiles = {}
         self.rulewarnings = []
         try:
@@ -682,10 +689,14 @@ class Vault:
             if type(d["fontSize"]) is not int or not 12 <= d["fontSize"] <= 28:
                 raise ValueError("正文字号应在 12 到 28 之间。")
             prefs["fontSize"] = d["fontSize"]
-        elif "cardScale" in d:
-            if type(d["cardScale"]) is not int or not 80 <= d["cardScale"] <= 140:
-                raise ValueError("卡片缩放应在 80% 到 140% 之间。")
-            prefs["cardScale"] = d["cardScale"]
+        elif "cardScales" in d:
+            change = d["cardScales"]
+            if not isinstance(change, dict) or not change or not all(
+                part in CARD_PARTS and type(size) is int and 80 <= size <= 140
+                for part, size in change.items()
+            ):
+                raise ValueError("卡片元素大小应在 80% 到 140% 之间。")
+            prefs["cardScales"] = {**prefs["cardScales"], **change}
         elif "tone" in d:
             if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:
                 raise ValueError("图标浓度应在 0 到 100 之间。")

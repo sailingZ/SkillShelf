@@ -1076,36 +1076,39 @@ footer input {
   width: 66px;
   height: 52px;
 }
+.shelf-sliders {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(16px, 1.6vw, 32px);
+  width: min(60%, 960px);
+  flex: none;
+}
 .tone {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   font-size: 13px;
   white-space: nowrap;
-  color: #50627a;
-}
-.shelf-sliders {
-  display: flex;
-  align-items: center;
-  gap: clamp(14px, 1.75vw, 34px);
-}
-main:has(.shelf-sliders) .search {
-  min-width: 0;
+  color: #455d78;
 }
 .tone input {
-  width: clamp(75px, 7vw, 146px);
+  grid-column: 1/-1;
+  grid-row: 2;
+  width: 100%;
   margin: 0;
-  accent-color: #527ebd;
   padding: 0;
+  accent-color: #527ebd;
   cursor: pointer;
 }
 .tone output {
-  width: 39px;
-  text-align: right;
+  font-size: 12px;
+  color: #60748e;
   font-variant-numeric: tabular-nums;
 }
-main:has(.tone) .search {
-  width: min(42%, 480px);
+main:has(.shelf-sliders) .search {
+  min-width: 0;
+  width: min(32%, 480px);
 }
 .gallery .section-head .stretch {
   background: none;
@@ -1141,10 +1144,10 @@ main:has(.tone) .search {
 .cards .tile {
   /* Card geometry is independent of the content scale. */
   container-type: inline-size;
-  --art-width: calc(min(32cqw, 112px) * var(--scale));
+  --art-width: calc(min(32cqw, 112px) * var(--art-scale));
   /* Leave the full caption width available below a shorter illustration. */
   --caption-gap: calc(
-    128px - 18.2px * var(--scale) - var(--art-width) * 102 / 132
+    128px - 18.2px * var(--description-scale) - var(--art-width) * 102 / 132
   );
   height: 151px;
   justify-content: space-between;
@@ -1195,12 +1198,12 @@ main:has(.tone) .search {
 }
 .cards .tile .text strong {
   position: relative;
-  font-size: calc(20px * var(--scale));
+  font-size: calc(20px * var(--name-scale));
   letter-spacing: -0.3px;
   color: #112b46;
   padding: 0;
   max-width: calc(100% - var(--art-width));
-  line-height: clamp(1.12em, 24px, 1.3em);
+  line-height: clamp(1.12em, 22.4px, 1.3em);
   flex: none;
 }
 .cards .tile .text strong span {
@@ -1220,7 +1223,7 @@ main:has(.tone) .search {
   white-space: nowrap;
   line-height: 1.3;
   color: #475e75;
-  font-size: calc(14px * var(--scale));
+  font-size: calc(14px * var(--description-scale));
   overflow: hidden;
 }
 .cards .tile .actions {
@@ -1261,15 +1264,15 @@ footer .stretch {
 }
 @media (min-width: 1430px) {
   .cards .tile {
-    --art-width: calc(min(32cqw, 129px) * var(--scale));
+    --art-width: calc(min(32cqw, 129px) * var(--art-scale));
   }
 }
 @media (max-width: 1160px) {
   .cards .tile .text strong {
-    font-size: calc(18px * var(--scale));
+    font-size: calc(18px * var(--name-scale));
   }
   .cards .tile {
-    --art-width: calc(min(32cqw, 90px) * var(--scale));
+    --art-width: calc(min(32cqw, 90px) * var(--art-scale));
   }
 }
 @media (max-width: 1020px) {
@@ -1569,14 +1572,14 @@ footer .stretch {
 }
 
 .cards .tile .card-alias {
-  font-size: calc(13px * var(--scale));
+  font-size: calc(13px * var(--alias-scale));
 }
 .cards .tile :is(.card-alias.named, .alias-input) {
-  font-size: calc(15px * var(--scale));
+  font-size: calc(15px * var(--alias-scale));
 }
 .cards .tile .card-alias svg {
-  width: calc(14px * var(--scale));
-  height: calc(14px * var(--scale));
+  width: calc(14px * var(--alias-scale));
+  height: calc(14px * var(--alias-scale));
   max-width: none;
   max-height: none;
 }
@@ -1595,51 +1598,73 @@ footer .stretch {
 .cards .alias-input:read-only {
   opacity: 0.7;
 }
-@media (max-width: 1320px) {
-  main:has(.library) header:has(.shelf-sliders) {
-    gap: 12px;
-  }
-  .shelf-sliders {
-    gap: 14px;
-  }
-  .tone {
-    gap: 5px;
-  }
+@media (max-width: 1680px) {
   main:has(.shelf-sliders) .search kbd {
     display: none;
   }
 }
-@media (max-width: 1210px) {
+@media (max-width: 1500px) {
   main:has(.library) header:has(.shelf-sliders) {
     flex-wrap: wrap;
-    padding-block: 10px;
+    padding-block: 12px;
+    gap: 12px;
   }
   .shelf-sliders {
     order: 2;
-    flex: 1 0 100%;
-    justify-content: flex-end;
-    gap: 28px;
+    width: 100%;
+    gap: clamp(16px, 3vw, 56px);
   }
-  .tone input {
-    width: clamp(92px, 16vw, 160px);
+  main:has(.shelf-sliders) .search {
+    width: min(55%, 580px);
+  }
+  main:has(.shelf-sliders) .search kbd {
+    display: block;
   }
 }
-@media (max-width: 660px) {
+@media (max-width: 900px) {
   .shelf-sliders {
-    gap: 8px;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    gap: 12px;
+  }
+  main:has(.shelf-sliders) .search kbd {
+    display: none;
   }
   .tone {
-    flex: 1 1 150px;
     font-size: 12px;
-    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .shelf-sliders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+  }
+  .tone:last-child {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 10px;
+  }
+  .tone:last-child input {
+    flex: 1;
+  }
+  main:has(.library) header:has(.shelf-sliders) {
+    position: static;
+  }
+}
+@media (max-width: 420px) {
+  .shelf-sliders {
+    grid-template-columns: 1fr;
+  }
+  .tone {
+    display: flex;
+    gap: 6px;
   }
   .tone input {
     flex: 1;
-    width: 56px;
+  }
+  .tone span {
+    min-width: 48px;
   }
   .tone output {
-    width: 34px;
+    min-width: 34px;
+    text-align: right;
   }
 }

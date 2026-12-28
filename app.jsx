@@ -405,10 +405,17 @@ function CardAlias({ item, onSave, tell }) {
   );
 }
 
+const cardParts = {
+  alias: "备注名",
+  name: "技能原名",
+  description: "用途说明",
+  art: "插图",
+};
+
 function ShelfSlider({ title, min, max, step = 1, value, preview, commit }) {
   return (
     <label className="tone">
-      {title}
+      <span>{title}</span>
       <input
         type="range"
         aria-label={title}
@@ -454,8 +461,8 @@ function App() {
     [loaded, L] = state(false);
   const [jump, setJump] = state(null);
   const [toneDraft, setTone] = state(null);
-  const [scaleDraft, setScale] = state(null);
-  const cardScale = scaleDraft ?? data.cardScale ?? 100;
+  const [scaleDraft, setScale] = state({});
+  const scales = { ...data.cardScales, ...scaleDraft };
   const tone = toneDraft ?? data.tone ?? 55;
   const mix = (orig, quiet) =>
     "color-mix(in srgb, " + orig + " " + tone + "%, " + quiet + ")";
@@ -957,6 +964,21 @@ function App() {
             <span className="stretch" />
             {!inRules && (
               <div className="shelf-sliders">
+                {Object.entries(cardParts).map(([part, title]) => (
+                  <ShelfSlider
+                    key={part}
+                    title={title}
+                    min={80}
+                    max={140}
+                    value={scales[part] ?? 100}
+                    preview={(value) =>
+                      setScale((prev) => ({ ...prev, [part]: value }))
+                    }
+                    commit={(value) =>
+                      updateShelf({ cardScales: { [part]: value } })
+                    }
+                  />
+                ))}
                 <ShelfSlider
                   title="图标浓度"
                   min={0}
@@ -964,15 +986,6 @@ function App() {
                   value={tone}
                   preview={setTone}
                   commit={(tone) => updateShelf({ tone })}
-                />
-                <ShelfSlider
-                  title="内容缩放"
-                  min={80}
-                  max={140}
-                  step={5}
-                  value={cardScale}
-                  preview={setScale}
-                  commit={(cardScale) => updateShelf({ cardScale })}
                 />
               </div>
             )}
@@ -999,8 +1012,11 @@ function App() {
             ref={library}
             className="library gallery"
             style={{
-              "--scale": cardScale / 100,
-              "--title-lines": cardScale <= 100 ? 3 : 2,
+              "--alias-scale": (scales.alias ?? 100) / 100,
+              "--name-scale": (scales.name ?? 100) / 100,
+              "--description-scale": (scales.description ?? 100) / 100,
+              "--art-scale": (scales.art ?? 100) / 100,
+              "--title-lines": (scales.name ?? 100) <= 100 ? 3 : 2,
             }}
           >
             <div className="toolbar">

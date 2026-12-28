@@ -172,6 +172,18 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(current()["suggestion"], "本机预设")
         self.assertEqual(v.past(key, v.log(key)[1]["ref"])["alias"], "自定义名称")
 
+    def test_upgrade_shared_scale(self):
+        m.put(m.DATA / "settings.json", m.dump({"cardScale": 95, "tone": 18}))
+        v = m.Vault(False)
+        self.assertEqual(v.prefs["cardScales"], dict.fromkeys(m.CARD_PARTS, 95))
+        v.shelf_view({"cardScales": {"name": 110}})
+        prefs = m.Vault(False).prefs
+        self.assertNotIn("cardScale", prefs)
+        self.assertEqual(prefs["tone"], 18)
+        self.assertEqual(prefs["cardScales"], {
+            "alias": 95, "name": 110, "description": 95, "art": 95
+        })
+
     def test_local_shelf_preferences(self):
         skill = m.HOME / ".agents/skills/demo/SKILL.md"
         m.put(skill, "# Demo")
@@ -190,8 +202,15 @@ class RuleFiles(unittest.TestCase):
         v.shelf_view({"fontSize": 20})
         for invalid in (True, 79, 141, "125", 110.5):
             with self.assertRaises(ValueError):
-                v.shelf_view({"cardScale": invalid})
-        v.shelf_view({"cardScale": 125})
+                v.shelf_view({"cardScales": {"art": invalid}})
+        for invalid in ([], 95, {}, {"other": 99}, {"art": 120, "name": 150}):
+            with self.assertRaises(ValueError):
+                v.shelf_view({"cardScales": invalid})
+        self.assertEqual(v.prefs["cardScales"], dict.fromkeys(m.CARD_PARTS, 100))
+        v.shelf_view({"cardScales": {"alias": 125}})
+        v.shelf_view({"cardScales": {"name": 93}})
+        v.shelf_view({"cardScales": {"description": 116}})
+        v.shelf_view({"cardScales": {"art": 80}})
         v.shelf_view({"tone": 38})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))
         with self.assertRaises(ValueError):
@@ -203,7 +222,9 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(catalog["favorites"], [key])
         self.assertEqual(catalog["groups"][x["category"]], "closed")
         self.assertNotIn("grid", catalog)
-        self.assertEqual(catalog["cardScale"], 125)
+        self.assertEqual(catalog["cardScales"], {
+            "alias": 125, "name": 93, "description": 116, "art": 80
+        })
         self.assertEqual(catalog["tone"], 38)
         self.assertEqual(catalog["fontSize"], 20)
         self.assertEqual(reloaded.head, head)
