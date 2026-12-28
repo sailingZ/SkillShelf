@@ -208,7 +208,7 @@ function SkillIcon({ item }) {
     <span
       className="skill-mark"
       aria-hidden="true"
-      style={{ color, background }}
+      style={{ "--ink": color, "--tint": background }}
     >
       <Glyph size={23} />
     </span>
@@ -327,7 +327,7 @@ function App() {
       clearInterval(t);
     };
   }, [data, item]);
-  const { items, errors, grid = false, favorites = [], groups = {} } = data;
+  const { items, errors, grid = true, favorites = [], groups = {} } = data;
   const stars = new Set(favorites);
   const isFavorite = (x) => !x.rule && stars.has(x.id);
   // A background scan must not swallow a click. Serialize only view changes.
@@ -420,7 +420,19 @@ function App() {
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key).push(x);
   }
-  const previewLimit = 4;
+  const library = useRef();
+  const [columns, setColumns] = state(3);
+  effect(() => {
+    if (!library.current || !grid) return;
+    // Keep previews aligned with complete rows as the window changes size.
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      setColumns(Math.max(1, Math.min(4, Math.floor((width + 16) / 292))));
+    });
+    observer.observe(library.current);
+    return () => observer.disconnect();
+  }, [grid, filter === "记忆"]);
+  const previewLimit = grid ? Math.max(4, columns * 2) : 4;
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -709,7 +721,10 @@ function App() {
               重新扫描
             </button>
           </header>
-          <section className="library">
+          <section
+            ref={library}
+            className={grid ? "library gallery" : "library"}
+          >
             <div className="toolbar">
               <h1>{label}</h1>
               <b className="count">{view.length}</b>
@@ -739,20 +754,22 @@ function App() {
                 <option value="名称">按名称</option>
                 <option>最近更新</option>
               </select>
-              <div className="toggle">
-                <button
-                  title="列表视图"
-                  className={!grid ? "on" : ""}
-                  onClick={() => updateShelf({ grid: false })}
-                >
-                  <Rows3 />
-                </button>
+              <div className="toggle" role="group" aria-label="显示方式">
                 <button
                   title="卡片视图"
+                  aria-pressed={grid}
                   className={grid ? "on" : ""}
                   onClick={() => updateShelf({ grid: true })}
                 >
-                  <LayoutGrid />
+                  <LayoutGrid /> <span>卡片</span>
+                </button>
+                <button
+                  title="列表视图"
+                  aria-pressed={!grid}
+                  className={!grid ? "on" : ""}
+                  onClick={() => updateShelf({ grid: false })}
+                >
+                  <Rows3 /> <span>列表</span>
                 </button>
               </div>
             </div>
@@ -813,7 +830,11 @@ function App() {
                           aria-expanded={!closed}
                           onClick={() => setMode(closed ? "preview" : "closed")}
                         >
-                          <Icon c={category} />
+                          {grid ? (
+                            <span className="category-bar" />
+                          ) : (
+                            <Icon c={category} />
+                          )}
                           <strong>{category}</strong>
                           <small>{entries.length}</small>
                           <span className="stretch" />
@@ -822,11 +843,24 @@ function App() {
                       )}
                       {!closed && (
                         <>
-                          <div className={grid ? "cards" : "rows"}>
+                          <div
+                            className={grid ? "cards" : "rows"}
+                            style={
+                              grid
+                                ? {
+                                    "--columns":
+                                      grouped && visible.length > 1
+                                        ? Math.min(visible.length, columns)
+                                        : columns,
+                                  }
+                                : undefined
+                            }
+                          >
                             {visible.map((x) => (
                               <div
                                 key={x.id}
                                 className="row entry"
+                                aria-label={displayName(x)}
                                 tabIndex={0}
                                 onKeyDown={(e) => {
                                   if (
@@ -925,6 +959,8 @@ function App() {
                                     }}
                                   >
                                     <NotebookPen />
+                                    {grid &&
+                                      (x.note.trim() ? "已备注" : "备注")}
                                   </button>
                                   {!x.rule && (
                                     <button
@@ -968,7 +1004,7 @@ function App() {
                                 }}
                               />
                               {mode === "all"
-                                ? "收起到前 4 个"
+                                ? "收起到前 " + previewLimit + " 个"
                                 : "再显示 " +
                                   (entries.length - previewLimit) +
                                   " 个"}
