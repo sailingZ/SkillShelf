@@ -5,6 +5,9 @@ import MDEditor from "@uiw/react-md-editor";
 import sanitize from "rehype-sanitize";
 import {
   Brain,
+  Star,
+  ChevronsUpDown,
+  ChevronsDownUp,
   Sparkles,
   Layers,
   Library,
@@ -110,8 +113,8 @@ function Github() {
 function App() {
   const [data, set] = state({ items: [], errors: [] }),
     [filter, F] = state("个人"),
-    [query, Q] = state(""),
-    [grid, G] = state(false),
+    [searchInput, Q] = state(""),
+    [fullText, setFullText] = state(false),
     [sort, S] = state("分类"),
     [item, I] = state(null),
     [tab, T] = state("概览"),
@@ -127,7 +130,9 @@ function App() {
     [version, V] = state(""),
     [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
-  const search = useRef(),
+  const query = searchInput.trim();
+  const main = useRef(),
+    search = useRef(),
     timer = useRef(),
     task = useRef(0),
     pending = useRef(0);
@@ -211,7 +216,22 @@ function App() {
       clearInterval(t);
     };
   }, [data, item]);
-  const { items, errors } = data;
+  const { items, errors, grid = false, favorites = [], groups = {} } = data;
+  const stars = new Set(favorites);
+  const isFavorite = (x) => !x.rule && stars.has(x.id);
+  // A background scan must not swallow a click. Serialize only view changes.
+  const writes = useRef(Promise.resolve());
+  const updateShelf = (change) => {
+    writes.current = writes.current
+      .then(async () => {
+        const prefs = await api("shelf", change);
+        set((prev) => ({ ...prev, ...prefs }));
+      })
+      .catch((error) => tell(error.message));
+  };
+  effect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [filter, query, sort, fullText]);
   const pers = items.filter((i) => i.kind === "个人");
   const scopes = ["全局规则", "项目规则", "工作目录规则"];
   const inRules = scopes.includes(filter) || filter === "全部规则";
@@ -239,36 +259,20 @@ function App() {
       (Object.keys(palettes).indexOf(a) + 1 || 100) -
       (Object.keys(palettes).indexOf(b) + 1 || 100),
   );
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const view = items
     .filter((i) =>
-      query
-        ? query
-            .trim()
-            .toLowerCase()
-            .split(/\s+/)
-            .every((s) =>
-              [
-                i.text,
-                i.name,
-                i.summary,
-                i.note,
-                i.category,
-                i.recent,
-                i.path,
-                i.rule?.aliases?.join(" "),
-                i.rule?.scope,
-              ]
-                .join(" ")
-                .toLowerCase()
-                .includes(s),
-            )
-        : inRules
-          ? ruleMatch(i, filter)
-          : filter === "所有"
-            ? i.kind !== "规则"
-            : filter.startsWith("分类/")
-              ? i.kind === "个人" && i.category === filter.slice(3)
-              : i.kind === filter,
+      terms.length
+        ? matches(i)
+        : filter === "常用"
+          ? isFavorite(i)
+          : inRules
+            ? ruleMatch(i, filter)
+            : filter === "所有"
+              ? i.kind !== "规则"
+              : filter.startsWith("分类/")
+                ? i.kind === "个人" && i.category === filter.slice(3)
+                : i.kind === filter,
     )
     .sort((a, b) =>
       sort === "最近更新"
@@ -277,6 +281,38 @@ function App() {
             ? categories.indexOf(a.category) - categories.indexOf(b.category)
             : 0) || a.name.localeCompare(b.name),
     );
+  function matches(i) {
+    const fields = [
+      fullText ? i.text : "",
+      i.name,
+      i.summary,
+      i.note,
+      i.category,
+      i.recent,
+      i.path,
+      i.rule?.aliases?.join(" "),
+      i.rule?.scope,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return terms.every((term) => fields.includes(term));
+  }
+  const grouped =
+    !query && sort === "分类" && ["个人", "所有"].includes(filter);
+  const sections = new Map();
+  for (const x of view) {
+    const key = grouped ? x.category : "";
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key).push(x);
+  }
+  const previewLimit = 4;
+  const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
+  const toggleSections = () =>
+    updateShelf({
+      groups: Object.fromEntries(
+        [...sections.keys()].map((c) => [c, allClosed ? "all" : "closed"]),
+      ),
+    });
   const dirty =
     item && ["text", "note", "category"].some((k) => item[k] !== draft[k]);
   const leave = () => !dirty || confirm("放弃还没保存的修改？");
@@ -410,15 +446,17 @@ function App() {
   const spin = <LoaderCircle className="spin" />;
   const label = query
     ? "搜索结果"
-    : inRules
-      ? filter
-      : filter === "个人"
-        ? "个人技能"
-        : filter === "所有"
-          ? "所有技能"
-          : filter.startsWith("分类/")
-            ? filter.slice(3)
-            : filter + "技能";
+    : filter === "常用"
+      ? "我的常用"
+      : inRules
+        ? filter
+        : filter === "个人"
+          ? "个人技能"
+          : filter === "所有"
+            ? "所有技能"
+            : filter.startsWith("分类/")
+              ? filter.slice(3)
+              : filter + "技能";
   const sync = () => {
     R(data.repo || "");
     A(false);
@@ -434,6 +472,7 @@ function App() {
           Skill 书架
         </div>
         <div className="navs">
+          {nav("常用", "我的常用", <Star />, items.filter(isFavorite).length)}
           {nav(
             "所有",
             "所有技能",
@@ -518,15 +557,15 @@ function App() {
           modal={modal}
         />
       ) : (
-        <main>
+        <main ref={main}>
           <header>
             <div className="search">
               <Search />
               <input
                 ref={search}
-                value={query}
+                value={searchInput}
                 onChange={(e) => Q(e.target.value)}
-                placeholder="搜索技能、规则、备注、正文或路径"
+                placeholder="搜索技能、规则、备注或路径"
               />
               {query ? (
                 <button onClick={() => Q("")}>
@@ -536,6 +575,15 @@ function App() {
                 <kbd>Ctrl K</kbd>
               )}
             </div>
+            <label className="fulltext">
+              <input
+                type="checkbox"
+                checked={fullText}
+                onChange={(e) => setFullText(e.target.checked)}
+              />
+              含正文
+            </label>
+            <span className="stretch" />
             <button
               className="btn"
               disabled={!!busy}
@@ -556,27 +604,37 @@ function App() {
                   扫描目录
                 </button>
               )}
+              {grouped && sections.size > 0 && (
+                <button
+                  className="fold"
+                  onClick={toggleSections}
+                  disabled={!!busy}
+                >
+                  {allClosed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+                  {allClosed ? "全部展开" : "全部折叠"}
+                </button>
+              )}
               <select
                 aria-label="排序"
                 value={sort}
                 onChange={(e) => S(e.target.value)}
               >
-                <option value="分类">按分类排列</option>
-                <option value="名称">按名称排列</option>
+                <option value="分类">按分类</option>
+                <option value="名称">按名称</option>
                 <option>最近更新</option>
               </select>
               <div className="toggle">
                 <button
                   title="列表视图"
                   className={!grid ? "on" : ""}
-                  onClick={() => G(false)}
+                  onClick={() => updateShelf({ grid: false })}
                 >
                   <Rows3 />
                 </button>
                 <button
                   title="卡片视图"
                   className={grid ? "on" : ""}
-                  onClick={() => G(true)}
+                  onClick={() => updateShelf({ grid: true })}
                 >
                   <LayoutGrid />
                 </button>
@@ -604,98 +662,198 @@ function App() {
             ) : !view.length ? (
               <div className="empty">
                 <Search />
-                {inRules && !query
-                  ? "该范围暂未找到持久规则文件"
-                  : "没有找到匹配内容"}
+                {filter === "常用" && !query
+                  ? "点击技能旁的星标，把常用技能放到这里"
+                  : inRules && !query
+                    ? "该范围暂未找到持久规则文件"
+                    : "没有找到匹配内容"}
               </div>
             ) : (
-              <div className={grid ? "cards" : "rows"}>
-                {!grid && (
-                  <div className="row heading">
-                    <span>名称与用途</span>
-                    <span>分类</span>
-                    <span>文件更新</span>
-                    <span>版本</span>
-                  </div>
-                )}
-                {view.map((x) => (
-                  <div
-                    key={x.id}
-                    className="row entry"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && e.target === e.currentTarget)
-                        open(x);
-                    }}
-                    onClick={() => open(x)}
-                  >
-                    <div className="info">
-                      <Icon c={x.category} />
-                      <div className="text">
-                        <strong>
-                          {x.name}
-                          {queue.includes(x.id) ? (
-                            <LoaderCircle className="spin" size={14} />
-                          ) : x.ai ? (
-                            <Sparkles color="#326acc" size={14} />
-                          ) : null}
-                          {x.enabled === false && <small> · 已停用</small>}
-                          {!x.editable && <LockKeyhole size={12} />}
-                        </strong>
-                        {x.rule && (
-                          <div className="ruleline">
-                            {x.rule.mirror && <span>同步镜像 · 只读</span>}
-                            {x.rule.shared > 0 && (
-                              <span>
-                                {x.rule.shared} 个对话使用
-                                {x.rule.aliases.length ? "这些目录" : "该目录"}
-                              </span>
-                            )}
-                            {x.rule.aliases.length > 0 && (
-                              <span>{x.rule.aliases.length + 1} 个路径</span>
-                            )}
-                            {x.rule.hint && <span>{x.rule.hint}</span>}
+              <div className={grouped ? "sections" : "flat"}>
+                {[...sections].map(([category, entries]) => {
+                  const mode =
+                    grouped && Object.hasOwn(groups, category)
+                      ? groups[category]
+                      : grouped
+                        ? "preview"
+                        : "all";
+                  const closed = mode === "closed";
+                  const limited = grouped && entries.length > previewLimit;
+                  const visible =
+                    mode === "preview"
+                      ? entries.slice(0, previewLimit)
+                      : entries;
+                  const setMode = (next) =>
+                    updateShelf({ groups: { [category]: next } });
+                  return (
+                    <section className="shelf-section" key={category}>
+                      {grouped && (
+                        <button
+                          className="section-head"
+                          aria-expanded={!closed}
+                          onClick={() => setMode(closed ? "preview" : "closed")}
+                        >
+                          <Icon c={category} />
+                          <strong>{category}</strong>
+                          <small>{entries.length}</small>
+                          <span className="stretch" />
+                          {closed ? <ChevronRight /> : <ChevronDown />}
+                        </button>
+                      )}
+                      {!closed && (
+                        <>
+                          <div className={grid ? "cards" : "rows"}>
+                            {visible.map((x) => (
+                              <div
+                                key={x.id}
+                                className="row entry"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (
+                                    e.key === "Enter" &&
+                                    e.target === e.currentTarget
+                                  )
+                                    open(x);
+                                }}
+                                onClick={() => open(x)}
+                              >
+                                <div className="info">
+                                  {!grouped && <Icon c={x.category} />}
+                                  <div className="text">
+                                    <strong>
+                                      <span title={x.name}>{x.name}</span>
+                                      {queue.includes(x.id) ? (
+                                        <LoaderCircle
+                                          className="spin"
+                                          size={14}
+                                        />
+                                      ) : null}
+                                      {x.enabled === false && (
+                                        <small> · 已停用</small>
+                                      )}
+                                      {!x.editable && <LockKeyhole size={12} />}
+                                    </strong>
+                                    {x.rule && (
+                                      <div className="ruleline">
+                                        {x.rule.mirror && (
+                                          <span>同步镜像 · 只读</span>
+                                        )}
+                                        {x.rule.shared > 0 && (
+                                          <span>
+                                            {x.rule.shared} 个对话使用
+                                            {x.rule.aliases.length
+                                              ? "这些目录"
+                                              : "该目录"}
+                                          </span>
+                                        )}
+                                        {x.rule.aliases.length > 0 && (
+                                          <span>
+                                            {x.rule.aliases.length + 1} 个路径
+                                          </span>
+                                        )}
+                                        {x.rule.hint && (
+                                          <span>{x.rule.hint}</span>
+                                        )}
+                                      </div>
+                                    )}
+                                    <div
+                                      className="desc"
+                                      title={x.note.trim() || x.summary}
+                                    >
+                                      {x.note.trim() || x.summary}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="actions">
+                                  {!grouped && (
+                                    <span
+                                      className="chip"
+                                      style={{
+                                        color: paint(x.category)[0],
+                                        background: paint(x.category)[1],
+                                      }}
+                                    >
+                                      {x.category}
+                                    </span>
+                                  )}
+                                  {sort === "最近更新" && (
+                                    <span className="date">{fmt(x.mtime)}</span>
+                                  )}
+                                  <button
+                                    className="ver"
+                                    title="查看版本历史"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      open(x, "历史");
+                                    }}
+                                  >
+                                    <History />v{x.version}
+                                  </button>
+                                  <button
+                                    className={
+                                      x.note.trim() ? "mini noted" : "mini"
+                                    }
+                                    title="编辑备注"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      open(x, "备注");
+                                    }}
+                                  >
+                                    <NotebookPen />
+                                  </button>
+                                  {!x.rule && (
+                                    <button
+                                      className="mini star"
+                                      aria-pressed={isFavorite(x)}
+                                      title={
+                                        isFavorite(x) ? "移出常用" : "加入常用"
+                                      }
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        updateShelf({
+                                          favorite: x.id,
+                                          active: !isFavorite(x),
+                                        });
+                                      }}
+                                    >
+                                      <Star
+                                        fill={
+                                          isFavorite(x)
+                                            ? "currentColor"
+                                            : "none"
+                                        }
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        )}
-                        <div className="desc" title={x.summary}>
-                          {x.summary}
-                        </div>
-                        {x.note && <div className="note">{x.note}</div>}
-                        {x.recent && <div className="recent">{x.recent}</div>}
-                      </div>
-                    </div>
-                    <span
-                      className="chip"
-                      style={{
-                        color: paint(x.category)[0],
-                        background: paint(x.category)[1],
-                      }}
-                    >
-                      {x.category}
-                    </span>
-                    <span className="date">{fmt(x.mtime)}</span>
-                    <button
-                      className="ver"
-                      title="查看版本历史"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        open(x, "历史");
-                      }}
-                    >
-                      <History />v{x.version}
-                    </button>
-                    <button
-                      className="mini"
-                      title="编辑备注"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        open(x, "备注");
-                      }}
-                    >
-                      <NotebookPen />
-                    </button>
-                  </div>
-                ))}
+                          {limited && (
+                            <button
+                              className="more"
+                              onClick={() =>
+                                setMode(mode === "all" ? "preview" : "all")
+                              }
+                            >
+                              <ChevronDown
+                                style={{
+                                  transform:
+                                    mode === "all" ? "rotate(180deg)" : "",
+                                }}
+                              />
+                              {mode === "all"
+                                ? "收起到前 4 个"
+                                : "再显示 " +
+                                  (entries.length - previewLimit) +
+                                  " 个"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -776,6 +934,7 @@ function App() {
                       </button>
                     </div>
                     <p>{item.summary}</p>
+                    <small>文件更新于 {fmt(item.mtime, true)}</small>
                     {item.rule && (
                       <div className="rulemeta">
                         <b>{item.rule.scope}</b>

@@ -67,6 +67,31 @@ class RuleFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.save(x)
 
+    def test_local_shelf_preferences(self):
+        skill = m.HOME / ".agents/skills/demo/SKILL.md"
+        m.put(skill, "# Demo")
+        v = m.Vault(False)
+        head = v.head
+        x = next(x for x in v.items.values() if not x["rule"])
+        key = x["id"]
+        v.shelf_view({"favorite": key, "active": True})
+        v.shelf_view({"groups": {x["category"]: "closed"}})
+        v.shelf_view({"grid": True})
+        with self.assertRaises(ValueError):
+            v.shelf_view({"favorite": "AGENTS", "active": True})
+        with self.assertRaises(ValueError):
+            v.shelf_view({"groups": {x["category"]: "invalid"}})
+        reloaded = m.Vault(False)
+        catalog = reloaded.catalog()
+        self.assertEqual(catalog["favorites"], [key])
+        self.assertEqual(catalog["groups"][x["category"]], "closed")
+        self.assertTrue(catalog["grid"])
+        self.assertEqual(reloaded.head, head)
+        self.assertEqual(m.read(skill), "# Demo")
+        self.assertEqual(m.git("status", "--porcelain").strip(), "")
+        reloaded.shelf_view({"favorite": key, "active": False})
+        self.assertEqual(reloaded.catalog()["favorites"], [])
+
     def test_mirror(self):
         body = "# ChatGPT project context\nproject “Demo”\n## Project instructions\nexample"
         m.put(self.current, body)

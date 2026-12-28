@@ -583,6 +583,32 @@ class Vault:
         for key in updates:
             self.queue_ai(key, False)
 
+    def shelf_view(self, d):
+        prefs = self.prefs.copy()
+        if "favorite" in d:
+            key = d["favorite"]
+            if key not in self.items or self.items[key]["rule"]:
+                raise ValueError("只能收藏清单中的技能。")
+            stars = set(prefs.get("favorites", []))
+            (stars.add if d["active"] else stars.discard)(key)
+            prefs["favorites"] = sorted(stars)
+        elif "groups" in d:
+            groups = d["groups"]
+            allowed = {x["category"] for x in self.items.values() if not x["rule"]}
+            if not isinstance(groups, dict) or not all(
+                c in allowed and mode in ("closed", "preview", "all")
+                for c, mode in groups.items()
+            ):
+                raise ValueError("分类显示设置无效。")
+            prefs["groups"] = {**prefs.get("groups", {}), **groups}
+        elif "grid" in d:
+            prefs["grid"] = bool(d["grid"])
+        else:
+            raise ValueError("没有可保存的显示设置。")
+        put(DATA / "settings.json", dump(prefs))
+        self.prefs = prefs
+        return prefs
+
     def configure_ai(self, enable):
         self.prefs["autoAI"] = bool(enable)
         self.prefs["rulesAI"] = bool(enable)
@@ -891,6 +917,8 @@ def serve(test=False):
                         put(DATA / "folders.json", dump(v.manual_roots))
                         v.scan(True)
                         result = v.catalog()
+                    elif self.path == "/shelf":
+                        result = v.shelf_view(d)
                     elif self.path == "/configure":
                         result = v.configure_ai(d["autoAI"])
                     elif self.path == "/abstract":
