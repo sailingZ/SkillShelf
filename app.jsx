@@ -422,25 +422,80 @@ const cardParts = {
   tone: "图标浓度",
   opacity: "图标不透明度",
 };
-const defaultStyle = {
-  alias: 100,
-  name: 100,
-  description: 100,
-  art: 100,
-  tone: 100,
-  opacity: 79,
-  showArt: true,
-};
-
-function ShelfSlider({ title, value, preview, commit, disabled, isSize }) {
+function ShelfSlider({
+  title,
+  value,
+  preview,
+  commit,
+  disabled,
+  sizeMax,
+  limited,
+}) {
+  const [draft, setDraft] = state(null);
+  const original = useRef(value);
+  const min = sizeMax ? 50 : 0,
+    max = sizeMax ?? 100;
   return (
-    <label className="tone">
-      <span>{title}</span>
+    <div
+      className="tone"
+      title={
+        limited
+          ? "为保持底边对齐，图标已达到卡片剩余空间的上限。缩小下方文字可腾出空间。"
+          : undefined
+      }
+    >
+      <span>
+        {title}
+        {limited && " *"}
+      </span>
+      <label className="percentage">
+        <input
+          type="number"
+          inputMode="numeric"
+          aria-label={title + "百分比"}
+          min={min}
+          max={max}
+          step={1}
+          disabled={disabled}
+          value={draft ?? value}
+          onFocus={(e) => {
+            original.current = value;
+            e.currentTarget.select();
+          }}
+          onChange={(e) => {
+            const { value: text, valueAsNumber: n } = e.currentTarget;
+            setDraft(text);
+            if (Number.isInteger(n) && n >= min && n <= max) preview(n);
+          }}
+          onBlur={(e) => {
+            const n = e.currentTarget.valueAsNumber;
+            const next = Number.isFinite(n)
+              ? Math.max(min, Math.min(max, Math.round(n)))
+              : original.current;
+            setDraft(null);
+            if (next !== original.current) commit(next);
+            else if (next !== value) preview(next);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.value = String(original.current);
+              e.currentTarget.blur();
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        %
+      </label>
       <input
         type="range"
         aria-label={title}
-        min={isSize ? 50 : 0}
-        max={isSize ? 200 : 100}
+        min={min}
+        max={max}
         step={1}
         disabled={disabled}
         value={value}
@@ -455,8 +510,7 @@ function ShelfSlider({ title, value, preview, commit, disabled, isSize }) {
             commit(+e.currentTarget.value);
         }}
       />
-      <output>{value}%</output>
-    </label>
+    </div>
   );
 }
 
@@ -483,9 +537,9 @@ function App() {
   const [jump, setJump] = state(null);
   const [settingsOpen, setSettingsOpen] = state(false);
   const [styleDraft, setStyleDraft] = state({});
-  const style = { ...defaultStyle, ...data.cardStyle, ...styleDraft };
+  const style = { ...data.cardStyle, ...styleDraft };
   const scale = (part) =>
-    ((data.cardBase?.[part] ?? 100) * style[part]) / 10000;
+    ((data.cardBase?.[part] ?? 100) * (style[part] ?? 100)) / 10000;
   // At large sizes, spend the available height on text before margins.
   const aliasHeight = Math.max(30, 18 * scale("alias"));
   const nameLine = Math.max(
@@ -497,7 +551,16 @@ function App() {
     Math.max(20, 1.16 * 14 * scale("description")),
   );
   const spare = 128 - aliasHeight - nameLine - descLine;
-  const aliasTop = Math.min(33 - aliasHeight / 2, spare * 0.3);
+  // Anchor to the text, excluding the alias button's extra click target.
+  const aliasEdge = (aliasHeight + 15 * scale("alias")) / 2;
+  const requestedArt = style.showArt ? 100 * scale("art") : 0;
+  // Reserve the name and description before fitting oversized icons.
+  const aliasTop = Math.max(
+    Math.min(33 - aliasHeight / 2, spare * 0.3),
+    Math.min(spare - 12, requestedArt + 5 - aliasEdge),
+  );
+  const artBottom = aliasTop + aliasEdge;
+  const artSize = Math.min(requestedArt, artBottom - 5);
   const bottom = Math.min(14, spare * 0.38);
   const textGap = Math.min(4, spare * 0.18);
   const titleLines =
@@ -903,8 +966,8 @@ function App() {
     <div
       className="layout"
       style={{
-        "--icon-opacity": style.opacity / 100,
-        "--icon-saturation": style.tone / 100,
+        "--icon-opacity": (style.opacity ?? 100) / 100,
+        "--icon-saturation": (style.tone ?? 100) / 100,
         "--ink": mix("#154eac", "#b8c0ca"),
         "--mid": mix("#b5d5ff", "#f1f3f6"),
         "--light": mix("#eef5ff", "#fafbfc"),
@@ -1062,7 +1125,8 @@ function App() {
                   <ShelfSlider
                     key={part}
                     title={title}
-                    isSize={part !== "tone" && part !== "opacity"}
+                    limited={part === "art" && artSize + 0.01 < requestedArt}
+                    sizeMax={data.cardSizeMax?.[part]}
                     value={style[part]}
                     disabled={
                       !style.showArt &&
@@ -1084,7 +1148,8 @@ function App() {
                   </label>
                   <button
                     className="restore-style"
-                    onClick={() => saveStyle(defaultStyle)}
+                    disabled={!data.cardDefaults}
+                    onClick={() => saveStyle(data.cardDefaults)}
                   >
                     <RotateCcw size={14} />
                     恢复默认
@@ -1104,7 +1169,8 @@ function App() {
               "--alias-top": aliasTop + "px",
               "--name-scale": scale("name"),
               "--description-scale": scale("description"),
-              "--art-scale": style.showArt ? scale("art") : 0,
+              "--art-width": artSize + "px",
+              "--art-top": artBottom - artSize + "px",
               "--title-lines": titleLines,
               "--name-line": nameLine + "px",
               "--desc-line": descLine + "px",

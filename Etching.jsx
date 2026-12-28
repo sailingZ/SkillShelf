@@ -172,6 +172,7 @@ export function Etching({ id }) {
   return (
     <svg
       viewBox="0 0 132 102"
+      preserveAspectRatio="xMidYMax meet"
       className="art"
       fill="none"
       stroke="currentColor"

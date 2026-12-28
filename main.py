@@ -422,6 +422,8 @@ def load_card_icons():
 
 
 CARD_BASE = {"alias": 122, "name": 88, "description": 109, "art": 42}
+CARD_SIZE_MAX = dict(alias=200, name=200, description=200, art=120)
+CARD_DEFAULTS = dict(alias=100, name=100, description=100, art=82, tone=100, opacity=100, showArt=True)
 
 
 def load_card_style(prefs):
@@ -430,6 +432,8 @@ def load_card_style(prefs):
     old = prefs.pop("cardScales", {})
     prefs.pop("tone", None)
     style = prefs.get("cardStyle", {})
+    if not style and not old and shared is None:
+        return CARD_DEFAULTS.copy()
     result = {}
     for part, base in CARD_BASE.items():
         value = style.get(part)
@@ -438,7 +442,7 @@ def load_card_style(prefs):
             if type(previous) is not int or (part == "art" and previous == 0):
                 previous = base
             value = max(50, min(200, round(previous * 100 / base)))
-        result[part] = value
+        result[part] = min(value, CARD_SIZE_MAX[part])
     # v1.6.11 derived logo opacity and saturation from one slider.
     tone = style.get("tone", 100)
     if type(tone) is not int:
@@ -753,8 +757,10 @@ class Vault:
                 elif part in ("tone", "opacity"):
                     if type(value) is not int or not 0 <= value <= 100:
                         raise ValueError("图标浓度和不透明度应在 0% 到 100% 之间。")
-                elif part not in CARD_BASE or type(value) is not int or not 50 <= value <= 200:
-                    raise ValueError("元素设置应在 50% 到 200% 之间。")
+                elif part not in CARD_SIZE_MAX:
+                    raise ValueError("元素设置无效。")
+                elif type(value) is not int or not 50 <= value <= CARD_SIZE_MAX[part]:
+                    raise ValueError(f"元素设置应在 50% 到 {CARD_SIZE_MAX[part]}% 之间。")
             prefs["cardStyle"] = {**prefs["cardStyle"], **change}
         elif "groups" in d:
             groups = d["groups"]
@@ -910,6 +916,8 @@ class Vault:
             folders=self.manual_roots,
             head=self.head,
             cardBase=CARD_BASE,
+            cardDefaults=CARD_DEFAULTS,
+            cardSizeMax=CARD_SIZE_MAX,
             cardIcons={k: v for k, v in self.card_icons.items() if k in self.items},
             **self.prefs,
         )
