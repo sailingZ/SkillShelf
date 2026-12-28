@@ -1,3 +1,4 @@
+import rules
 import sys, os, json, time, re, hashlib, subprocess, shutil, threading, webbrowser, secrets, traceback, difflib, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -340,6 +341,9 @@ class Vault:
         self.reg = None
         self.with_plugins = with_plugins
         self.prefs = json.loads(read(DATA / "settings.json", "{}"))
+        self.rulefiles = {}
+        self.rulewarnings = []
+        self.manual_roots = json.loads(read(DATA / "folders.json", "[]"))
         self.jobs = []
         self.running = None
         self.aierror = ""
@@ -348,6 +352,13 @@ class Vault:
     def scan(self, full=False, manual=None):
         if full and self.with_plugins:
             self.reg = registry()
+        if full or (
+            manual is None and time.monotonic() - getattr(self, "rules_updated", 0) > 55
+        ):
+            self.rules_updated = time.monotonic()
+            self.rulefiles, self.rulewarnings = rules.scan(
+                HOME, DATA, self.manual_roots
+            )
         paths = {}
         seen = set()
         errors = []
@@ -359,25 +370,32 @@ class Vault:
                 active[p] = rec.get("enabled", True)
         files = (
             list(discover())
-            + [HOME / ".codex/AGENTS.md"]
+            + list(self.rulefiles)
             + [p for p in active if p.is_relative_to(HOME / ".codex/plugins/cache")]
         )
         entries = {}
         messages = []
         for p in files:
-            if not p.is_file() or p in seen:
+            if (
+                not p.is_file()
+                or p in seen
+                or (p in self.rulefiles and p.resolve() != p)
+            ):
                 continue
             seen.add(p)
             kind = (
                 "规则"
-                if p.name == "AGENTS.md"
+                if p in self.rulefiles
                 else "插件"
                 if p.is_relative_to(HOME / ".codex/plugins/cache")
                 else "系统"
                 if ".system" in p.parts
                 else "个人"
             )
+            info = self.rulefiles.get(p, {})
             key = ident(p, kind)
+            if info and p != HOME / ".codex/AGENTS.md":
+                key = "rules/" + sha(str(p).casefold().encode())[:24]
             if key in paths:
                 key += "-" + sha(str(p).encode())[:7]
             if not re.fullmatch(r"[\w.\-@ /+()一-龥]+", key) or ".." in key.split("/"):
@@ -398,6 +416,7 @@ class Vault:
                 not changed
                 and key in self.items
                 and self.items[key]["hash"] == digest
+                and (not info or self.items[key].get("rule") == info)
                 and not full
             ):
                 entries[key] = self.items[key]
@@ -411,7 +430,14 @@ class Vault:
             name = "AGENTS.md" if kind == "规则" else name or p.parent.name
             group, caption = seed.get(name.lower(), ("其他", ""))
             if kind == "规则":
-                group = "全局规则"
+                group = info["scope"]
+                name = (
+                    info["project"]
+                    + (" / " + info["subdir"] if info["subdir"] else "")
+                    + " · "
+                    if group != rules.GLOBAL
+                    else ""
+                ) + info["filename"]
                 summary = (
                     "规定 Codex 的工作方式，涵盖"
                     + "、".join(h.replace("全局", "").strip() for h in titlelist(text))
@@ -446,8 +472,13 @@ class Vault:
                 more = [h for h in titlelist(body) if h not in initial]
                 if more:
                     summary += "　新增章节 · " + short("、".join(more[:3]), 50)
+            if info.get("mirror"):
+                summary = "ChatGPT 项目镜像 · " + short(
+                    text.split("## Project instructions")[-1], 92
+                )
             editable = (
-                kind in ("个人", "规则")
+                not info.get("readonly", False)
+                and kind in ("个人", "规则")
                 and p.resolve() == p
                 and (
                     kind == "规则"
@@ -459,13 +490,21 @@ class Vault:
             category = (
                 manual["category"]
                 if changed
-                else old.get("category", group if kind == "个人" else kind)
+                else old.get(
+                    "category",
+                    group if kind == "个人" or key.startswith("rules/") else kind,
+                )
             ).strip()[:24] or "其他"
             mod = not old or old.get("hash") != digest
-            if mod and editable and self.prefs.get("autoAI"):
+            if (
+                mod
+                and editable
+                and self.prefs.get("autoAI")
+                and (not key.startswith("rules/") or self.prefs.get("rulesAI"))
+            ):
                 updates.append(key)
             extra = old.get("recent", "")
-            if mod and old and editable:
+            if mod and old and (editable or info):
                 extra = change(before, text)
             elif mod and old:
                 extra = "内置文件已更新"
@@ -490,7 +529,7 @@ class Vault:
             )
             if different:
                 put(meta, dump(obj))
-                if editable and mod:
+                if (editable or info) and mod:
                     put(copy, raw)
                 messages.append(name + " · " + why)
             entries[key] = dict(
@@ -499,6 +538,7 @@ class Vault:
                 path=str(p),
                 kind=kind,
                 editable=editable,
+                rule=info or None,
                 enabled=active.get(p),
                 text=text,
                 mtime=int(p.stat().st_mtime * 1000),
@@ -540,6 +580,7 @@ class Vault:
 
     def configure_ai(self, enable):
         self.prefs["autoAI"] = bool(enable)
+        self.prefs["rulesAI"] = bool(enable)
         put(DATA / "settings.json", dump(self.prefs))
         if not enable:
             self.jobs = [j for j in self.jobs if j[2]]
@@ -640,7 +681,8 @@ class Vault:
             queue=([self.running[0]] if self.running else [])
             + [j[0] for j in self.jobs],
             aierror=self.aierror,
-            errors=self.errors,
+            errors=self.errors + self.rulewarnings,
+            folders=self.manual_roots,
             head=self.head,
             **self.prefs,
         )
@@ -656,7 +698,19 @@ class Vault:
             )
         body = d["text"]
         if body != x["text"] and body != x["text"].replace("\r\n", "\n"):
-            if not x["editable"] or p.resolve() != p:
+            if (
+                not x["editable"]
+                or p.resolve() != p
+                or (
+                    x.get("rule")
+                    and (
+                        p.stat().st_file_attributes & 1
+                        or p.read_bytes()
+                        .lstrip(bytes.fromhex("efbbbf"))
+                        .startswith(b"# ChatGPT project context")
+                    )
+                )
+            ):
                 raise ValueError("该文档只能阅读。")
             if not body.strip():
                 raise ValueError("无法保存空文档。")
@@ -811,6 +865,22 @@ def serve(test=False):
                         if d.get("refresh"):
                             v.scan(d["refresh"] == "full")
                         result = v.catalog()
+                    elif self.path == "/folder":
+                        raw = d["path"]
+                        if d.get("remove"):
+                            if raw in v.manual_roots:
+                                v.manual_roots.remove(raw)
+                        else:
+                            selected = rules.folder(raw)
+                            if not selected:
+                                raise ValueError(
+                                    "请输入本机已存在的完整文件夹路径，不能选择盘符根目录或网络目录。"
+                                )
+                            if str(selected) not in v.manual_roots:
+                                v.manual_roots.append(str(selected))
+                        put(DATA / "folders.json", dump(v.manual_roots))
+                        v.scan(True)
+                        result = v.catalog()
                     elif self.path == "/configure":
                         result = v.configure_ai(d["autoAI"])
                     elif self.path == "/abstract":
@@ -861,7 +931,18 @@ if __name__ == "__main__":
             v = Vault()
             put(
                 ROOT / "check.json",
-                dump(dict(count=len(v.items), errors=v.errors, version=v.head)),
+                dump(
+                    dict(
+                        count=len(v.items),
+                        rules=[
+                            x["rule"]["scope"]
+                            for x in v.items.values()
+                            if x.get("rule")
+                        ],
+                        errors=v.errors + v.rulewarnings,
+                        version=v.head,
+                    )
+                ),
             )
         elif "--demo" in sys.argv and not getattr(sys, "frozen", False):
             HOME = ROOT.parent / "sample"

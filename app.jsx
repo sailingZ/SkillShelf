@@ -123,6 +123,7 @@ function App() {
     [past, P] = state(null),
     [check, C] = state(""),
     [version, V] = state(""),
+    [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
   const search = useRef(),
     timer = useRef(),
@@ -208,8 +209,28 @@ function App() {
     };
   }, [data, item]);
   const { items, errors } = data;
-  const pers = items.filter((i) => i.kind === "个人"),
-    rules = items.find((i) => i.kind === "规则");
+  const pers = items.filter((i) => i.kind === "个人");
+  const scopes = ["全局规则", "项目规则", "工作目录规则"];
+  const inRules = scopes.includes(filter) || filter === "全部规则";
+  const ruleMatch = (i, f) =>
+    f === "全部规则"
+      ? !!i.rule
+      : i.rule?.scope === f ||
+        (f === "工作目录规则" &&
+          i.rule?.scope === "项目规则" &&
+          i.rule.shared > 0);
+  const folderUpdate = (path, remove = false) =>
+    run("scan", async () => {
+      let d = await api("folder", { path, remove });
+      set(d);
+      setFolderPath("");
+      if (!remove) {
+        M("");
+        to("全部规则");
+        tell("已加入目录 · 仅显示实际存在的规则文件");
+      } else tell("已移出手动列表，未删除文件");
+    });
+
   const categories = [...new Set(pers.map((i) => i.category))].sort(
     (a, b) =>
       (Object.keys(palettes).indexOf(a) + 1 || 100) -
@@ -223,16 +244,28 @@ function App() {
             .toLowerCase()
             .split(/\s+/)
             .every((s) =>
-              [i.text, i.name, i.summary, i.note, i.category, i.recent]
+              [
+                i.text,
+                i.name,
+                i.summary,
+                i.note,
+                i.category,
+                i.recent,
+                i.path,
+                i.rule?.aliases?.join(" "),
+                i.rule?.scope,
+              ]
                 .join(" ")
                 .toLowerCase()
                 .includes(s),
             )
-        : filter === "所有"
-          ? i.kind !== "规则"
-          : filter.startsWith("分类/")
-            ? i.kind === "个人" && i.category === filter.slice(3)
-            : i.kind === filter,
+        : inRules
+          ? ruleMatch(i, filter)
+          : filter === "所有"
+            ? i.kind !== "规则"
+            : filter.startsWith("分类/")
+              ? i.kind === "个人" && i.category === filter.slice(3)
+              : i.kind === filter,
     )
     .sort((a, b) =>
       sort === "最近更新"
@@ -341,7 +374,13 @@ function App() {
   function ask(x) {
     C(
       "请只读检查" +
-        (x ? x.path : "~/.agents/skills 下的个人技能及 ~/.codex/AGENTS.md") +
+        (x
+          ? x.path
+          : "~/.agents/skills 下的个人技能以及以下持久规则文件：" +
+            items
+              .filter((i) => i.rule)
+              .map((i) => i.path)
+              .join("、")) +
         "，对照全局规则，检查重复、冲突、过时条目和失效路径。请逐条给出文件名、位置、依据和建议修改，区分不同适用场景。先给报告，等我确认再改。",
     );
     M("交给 Codex 检查");
@@ -368,13 +407,15 @@ function App() {
   const spin = <LoaderCircle className="spin" />;
   const label = query
     ? "搜索结果"
-    : filter === "个人"
-      ? "个人技能"
-      : filter === "所有"
-        ? "所有技能"
-        : filter.startsWith("分类/")
-          ? filter.slice(3)
-          : filter + "技能";
+    : inRules
+      ? filter
+      : filter === "个人"
+        ? "个人技能"
+        : filter === "所有"
+          ? "所有技能"
+          : filter.startsWith("分类/")
+            ? filter.slice(3)
+            : filter + "技能";
   const sync = () => {
     R(data.repo || "");
     A(false);
@@ -409,12 +450,20 @@ function App() {
             <Shapes />,
             items.filter((i) => i.kind === "插件").length,
           )}
-          <div className="cap">全局规则</div>
-          <button className="nav" disabled={!rules} onClick={() => open(rules)}>
-            <FileText />
-            <span>AGENTS.md</span>
-            <ChevronRight size={14} />
-          </button>
+          <div className="cap caprule">
+            持久规则
+            <button title="管理扫描目录" onClick={() => M("管理扫描目录")}>
+              <Plus size={16} />
+            </button>
+          </div>
+          {["全部规则", ...scopes].map((f, j) =>
+            nav(
+              f,
+              f,
+              [<Layers />, <FileText />, <Folder />, <MessagesSquare />][j],
+              items.filter((i) => ruleMatch(i, f)).length,
+            ),
+          )}
           <div className="cap">个人分类</div>
           {categories.map((c) =>
             nav(
@@ -463,7 +512,7 @@ function App() {
               ref={search}
               value={query}
               onChange={(e) => Q(e.target.value)}
-              placeholder="搜索全部技能、备注、正文和全局规则"
+              placeholder="搜索技能、规则、备注、正文或路径"
             />
             {query ? (
               <button onClick={() => Q("")}>
@@ -487,6 +536,12 @@ function App() {
             <h1>{label}</h1>
             <b className="count">{view.length}</b>
             <span className="stretch" />
+            {inRules && !query && (
+              <button className="btn" onClick={() => M("管理扫描目录")}>
+                <Plus />
+                扫描目录
+              </button>
+            )}
             <select
               aria-label="排序"
               value={sort}
@@ -513,6 +568,17 @@ function App() {
               </button>
             </div>
           </div>
+          {inRules && !query && (
+            <div className="ruleinfo">
+              {filter === "工作目录规则"
+                ? "对话工作目录中实际存在的规则文件。与项目共用时两处都可查看，编辑同一份文件。不会读取聊天正文。"
+                : filter === "全局规则"
+                  ? "同一目录优先读取非空 AGENTS.override.md，其次是 AGENTS.md。"
+                  : filter === "项目规则"
+                    ? "显示已发现的项目和子目录规则。ChatGPT 同步的镜像只读，相同镜像合并列出。"
+                    : "按文件归集全局、项目及工作目录规则。文件存在不代表当前对话已加载。重新扫描可发现新文件。"}
+            </div>
+          )}
           {data.aierror && <p className="warn">{data.aierror}</p>}
           {errors.map((t) => (
             <p className="warn" key={t}>
@@ -524,7 +590,9 @@ function App() {
           ) : !view.length ? (
             <div className="empty">
               <Search />
-              没有找到匹配内容
+              {inRules && !query
+                ? "该范围暂未找到持久规则文件"
+                : "没有找到匹配内容"}
             </div>
           ) : (
             <div className={grid ? "cards" : "rows"}>
@@ -560,6 +628,21 @@ function App() {
                         {x.enabled === false && <small> · 已停用</small>}
                         {!x.editable && <LockKeyhole size={12} />}
                       </strong>
+                      {x.rule && (
+                        <div className="ruleline">
+                          {x.rule.mirror && <span>同步镜像 · 只读</span>}
+                          {x.rule.shared > 0 && (
+                            <span>
+                              {x.rule.shared} 个对话使用
+                              {x.rule.aliases.length ? "这些目录" : "该目录"}
+                            </span>
+                          )}
+                          {x.rule.aliases.length > 0 && (
+                            <span>{x.rule.aliases.length + 1} 个路径</span>
+                          )}
+                          {x.rule.hint && <span>{x.rule.hint}</span>}
+                        </div>
+                      )}
                       <div className="desc" title={x.summary}>
                         {x.summary}
                       </div>
@@ -678,6 +761,35 @@ function App() {
                       </button>
                     </div>
                     <p>{item.summary}</p>
+                    {item.rule && (
+                      <div className="rulemeta">
+                        <b>{item.rule.scope}</b>
+                        {item.rule.shared > 0 && (
+                          <span> · {item.rule.shared} 个对话使用对应目录</span>
+                        )}
+                        {item.rule.hint && <p>{item.rule.hint}</p>}
+                        {item.rule.mirror ? (
+                          <p>
+                            该文件由 ChatGPT
+                            项目同步，正文只读。请在原项目中修改项目指令。
+                          </p>
+                        ) : item.rule.shared > 1 ? (
+                          <p>
+                            多个对话共用该目录。保存会修改原文件，后续加载该文件的对话都可能受影响。
+                          </p>
+                        ) : null}
+                        {[item.path, ...item.rule.aliases].map((path) => (
+                          <button
+                            key={path}
+                            className="path"
+                            onClick={() => copy(path)}
+                          >
+                            {path}
+                            <Copy size={13} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {item.recent && (
                       <p className="recent">最近变化 · {item.recent}</p>
                     )}
@@ -858,12 +970,46 @@ function App() {
                 <X />
               </button>
             </div>
-            {modal.startsWith("Codex 自动") || modal.startsWith("用 Codex") ? (
+            {modal === "管理扫描目录" ? (
+              <>
+                <p>
+                  自动检查本机 Codex
+                  的项目目录、对话工作目录和项目子目录。可额外添加一个完整的本地文件夹路径。
+                </p>
+                <input
+                  value={folderPath}
+                  placeholder="粘贴本地文件夹路径"
+                  onChange={(e) => setFolderPath(e.target.value)}
+                />
+                <p className="warn">
+                  扫描会把找到的规则文件保存在本地版本库中。手动推送到私有仓库时会包含这些文件及历史。请只添加需要管理的项目目录。
+                </p>
+                {(data.folders || []).map((p) => (
+                  <div key={p} className="line">
+                    <small style={{ overflowWrap: "anywhere" }}>{p}</small>
+                    <button
+                      disabled={!!busy}
+                      onClick={() => folderUpdate(p, true)}
+                    >
+                      移除
+                    </button>
+                  </div>
+                ))}
+                <button
+                  className="btn primary"
+                  disabled={!!busy || !folderPath.trim()}
+                  onClick={() => folderUpdate(folderPath)}
+                >
+                  {busy ? spin : <Plus />}加入扫描
+                </button>
+              </>
+            ) : modal.startsWith("Codex 自动") ||
+              modal.startsWith("用 Codex") ? (
               <>
                 <p>
                   {modal.startsWith("用")
                     ? "只处理当前已保存的文档，结果会更新用途概括和最近变化，保留手写备注。"
-                    : "开启后，仅自动处理之后新增或正文有变化的个人技能与全局 AGENTS.md。原有文档可在概览中单独生成。"}
+                    : "开启后，仅自动处理之后新增或正文有变化的个人技能和可编辑的持久规则。原有文档可在概览中单独生成。"}
                 </p>
                 <p className="warn">
                   通过本机 Codex CLI 的 ChatGPT 登录，将文档内容和改动片段发给
@@ -903,8 +1049,8 @@ function App() {
                   placeholder="用户名/仓库名"
                 />
                 <p className="warn">
-                  包含所有已记录的个人 SKILL.md、全局
-                  AGENTS.md、概括、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
+                  包含所有已记录的个人
+                  SKILL.md、全局规则、项目和工作目录规则（含只读镜像）、概括、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
                 </p>
                 <label className="confirm">
                   <input

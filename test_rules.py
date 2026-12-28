@@ -1,0 +1,88 @@
+import unittest, tempfile, sqlite3, json
+from pathlib import Path
+from unittest.mock import patch
+import main as m
+import rules
+
+
+class RuleFiles(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        d = Path(temp.name).resolve()
+        home = d / "account"
+        home.mkdir()
+        ctx = patch.multiple(
+            m, HOME=home, DATA=d / "state", REPO=d / "state/history", seed={}
+        )
+        ctx.start()
+        self.addCleanup(ctx.stop)
+        self.root = d / "demo"
+        self.cwd = d / "date" / "work"
+        self.current = self.root / "AGENTS.md"
+        self.alt = self.root / "AGENTS.override.md"
+        self.rule = self.cwd / "AGENTS.md"
+        m.put(home / ".codex/AGENTS.md", "Global")
+        m.put(self.current, "project")
+        m.put(self.alt, "override")
+        m.put(self.root / "sub" / "AGENTS.md", "sub")
+        m.put(self.root / "alt" / "RULES.md", "fallback")
+        m.put(self.rule, "thread")
+        m.put(
+            home / ".codex/config.toml", 'project_doc_fallback_filenames=["RULES.md"]'
+        )
+        con = sqlite3.connect(home / ".codex/state_5.sqlite")
+        con.executescript(
+            'CREATE TABLE threads(cwd TEXT); CREATE TABLE projects(id TEXT,name TEXT); CREATE TABLE project_roots(project_id TEXT,path TEXT); INSERT INTO projects VALUES ("A","测试");'
+        )
+        con.executemany(
+            "INSERT INTO threads VALUES (?)", [(str(self.cwd),), (str(self.cwd),)]
+        )
+        con.execute('INSERT INTO project_roots VALUES ("A",?)', (str(self.root),))
+        con.commit()
+        con.close()
+
+    def test_scopes(self):
+        files, w = rules.scan(m.HOME, m.DATA, [])
+        self.assertEqual(w, [])
+        self.assertEqual(len(files), 6)
+        self.assertEqual(files[self.current]["scope"], rules.PROJECT)
+        self.assertIn("override", files[self.current]["hint"])
+        self.assertEqual(files[self.rule]["scope"], rules.WORK)
+        self.assertEqual(files[self.rule]["shared"], 2)
+        self.assertIn(self.root / "alt" / "RULES.md", files)
+        self.assertEqual(files[self.root / "sub" / "AGENTS.md"]["subdir"], "sub")
+        m.put(self.alt, " ")
+        files, w = rules.scan(m.HOME, m.DATA, [])
+        self.assertFalse(files[self.current]["hint"])
+
+    def test_edit(self):
+        v = m.Vault(False)
+        x = next(x for x in v.items.values() if x["path"] == str(self.current))
+        v.save(dict(x, text="revised", note="user note", message="test"))
+        self.assertEqual(m.read(self.current), "revised")
+        self.assertEqual(m.read(self.rule), "thread")
+        history = v.log(x["id"])
+        self.assertEqual(v.past(x["id"], history[1]["ref"])["text"], "project")
+        with self.assertRaises(ValueError):
+            v.save(x)
+
+    def test_mirror(self):
+        body = "# ChatGPT project context\nproject “Demo”\n## Project instructions\nexample"
+        m.put(self.current, body)
+        m.put(self.rule, body)
+        v = m.Vault(False)
+        mirrors = [x for x in v.items.values() if x["rule"]["mirror"]]
+        self.assertEqual(len(mirrors), 1)
+        x = mirrors[0]
+        self.assertFalse(x["editable"])
+        self.assertEqual(len(x["rule"]["aliases"]), 1)
+        with self.assertRaises(ValueError):
+            v.save(dict(x, text="error"))
+        v.save(dict(x, note="note"))
+        self.assertEqual(m.read(self.current), body)
+        self.assertEqual(m.read(self.rule), body)
+
+
+if __name__ == "__main__":
+    unittest.main()
