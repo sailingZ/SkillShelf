@@ -692,10 +692,12 @@ class Vault:
         elif "cardScales" in d:
             change = d["cardScales"]
             if not isinstance(change, dict) or not change or not all(
-                part in CARD_PARTS and type(size) is int and 80 <= size <= 140
+                part in CARD_PARTS
+                and type(size) is int
+                and (0 if part == "art" else 80) <= size <= 140
                 for part, size in change.items()
             ):
-                raise ValueError("卡片元素大小应在 80% 到 140% 之间。")
+                raise ValueError("插图大小应在 0% 到 140% 之间，文字大小应在 80% 到 140% 之间。")
             prefs["cardScales"] = {**prefs["cardScales"], **change}
         elif "tone" in d:
             if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:

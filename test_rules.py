@@ -200,7 +200,10 @@ class RuleFiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.shelf_view({"fontSize": invalid})
         v.shelf_view({"fontSize": 20})
-        for invalid in (True, 79, 141, "125", 110.5):
+        for part in ("alias", "name", "description"):
+            with self.assertRaises(ValueError):
+                v.shelf_view({"cardScales": {part: 79}})
+        for invalid in (True, -1, 141, "125", 110.5):
             with self.assertRaises(ValueError):
                 v.shelf_view({"cardScales": {"art": invalid}})
         for invalid in ([], 95, {}, {"other": 99}, {"art": 120, "name": 150}):
@@ -210,7 +213,9 @@ class RuleFiles(unittest.TestCase):
         v.shelf_view({"cardScales": {"alias": 125}})
         v.shelf_view({"cardScales": {"name": 93}})
         v.shelf_view({"cardScales": {"description": 116}})
-        v.shelf_view({"cardScales": {"art": 80}})
+        for size in (140, 79, 1, 0):
+            v.shelf_view({"cardScales": {"art": size}})
+            self.assertEqual(v.prefs["cardScales"]["art"], size)
         v.shelf_view({"tone": 38})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))
         with self.assertRaises(ValueError):
@@ -223,7 +228,7 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(catalog["groups"][x["category"]], "closed")
         self.assertNotIn("grid", catalog)
         self.assertEqual(catalog["cardScales"], {
-            "alias": 125, "name": 93, "description": 116, "art": 80
+            "alias": 125, "name": 93, "description": 116, "art": 0
         })
         self.assertEqual(catalog["tone"], 38)
         self.assertEqual(catalog["fontSize"], 20)

@@ -968,7 +968,7 @@ function App() {
                   <ShelfSlider
                     key={part}
                     title={title}
-                    min={80}
+                    min={part === "art" ? 0 : 80}
                     max={140}
                     value={scales[part] ?? 100}
                     preview={(value) =>
@@ -1142,7 +1142,9 @@ function App() {
                                 tell={tell}
                               />
                               <div className="info">
-                                <CardArt item={x} />
+                                {(x.rule || scales.art !== 0) && (
+                                  <CardArt item={x} />
+                                )}
                                 <div className="text">
                                   <strong>
                                     <span title={x.name}>{cardName(x)}</span>
