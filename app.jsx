@@ -661,12 +661,11 @@ function App() {
     // Preserve enough room for both the illustration and the title.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
-      const pitch = inRules ? 275 : Math.max(275, (275 * cardScale) / 100);
-      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / pitch))));
+      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / 275))));
     });
     observer.observe(library.current);
     return () => observer.disconnect();
-  }, [filter === "记忆", inRules, cardScale]);
+  }, [filter === "记忆"]);
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -839,7 +838,6 @@ function App() {
     <div
       className="layout"
       style={{
-        "--scale": cardScale / 100,
         "--ink": mix("#154eac", "#b8c0ca"),
         "--mid": mix("#b5d5ff", "#f1f3f6"),
         "--light": mix("#eef5ff", "#fafbfc"),
@@ -968,7 +966,7 @@ function App() {
                   commit={(tone) => updateShelf({ tone })}
                 />
                 <ShelfSlider
-                  title="卡片缩放"
+                  title="内容缩放"
                   min={80}
                   max={140}
                   step={5}
@@ -997,7 +995,14 @@ function App() {
               )}
             </button>
           </header>
-          <section ref={library} className="library gallery">
+          <section
+            ref={library}
+            className="library gallery"
+            style={{
+              "--scale": cardScale / 100,
+              "--title-lines": cardScale <= 100 ? 3 : 2,
+            }}
+          >
             <div className="toolbar">
               <h1>{label}</h1>
               <b className="count">{view.length}</b>
@@ -1159,10 +1164,7 @@ function App() {
                                       )}
                                     </div>
                                   )}
-                                  <div
-                                    className="desc"
-                                    title={x.note.trim() || x.summary}
-                                  >
+                                  <div className="desc" title={summary(x)}>
                                     {summary(x)}
                                   </div>
                                 </div>

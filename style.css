@@ -1139,13 +1139,18 @@ main:has(.tone) .search {
   gap: 14px;
 }
 .cards .tile {
-  --art-width: calc(112px * var(--scale));
-  --top-height: calc(59px * var(--scale) - 12px);
-  min-height: calc(40px + 111px * var(--scale));
-  justify-content: flex-end;
+  /* Card geometry is independent of the content scale. */
+  container-type: inline-size;
+  --art-width: calc(min(32cqw, 112px) * var(--scale));
+  /* Leave the full caption width available below a shorter illustration. */
+  --caption-gap: calc(
+    128px - 18.2px * var(--scale) - var(--art-width) * 102 / 132
+  );
+  height: 151px;
+  justify-content: space-between;
   border-radius: 13px;
   box-shadow: none;
-  padding: 17px 18px;
+  padding: 17px 18px 11px;
   overflow: hidden;
   border-color: #d9e1e9;
 }
@@ -1160,9 +1165,9 @@ main:has(.tone) .search {
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
-  padding-top: var(--top-height);
+  min-height: 0;
 }
 .cards .tile .art,
 .cards .tile .skill-mark {
@@ -1170,7 +1175,7 @@ main:has(.tone) .search {
   right: 9px;
   top: 8px;
   width: var(--art-width);
-  height: calc(87px * var(--scale));
+  height: calc(var(--art-width) * 102 / 132);
   transition: transform 0.19s ease-out;
 }
 .cards .tile .skill-mark,
@@ -1195,17 +1200,25 @@ main:has(.tone) .search {
   color: #112b46;
   padding: 0;
   max-width: calc(100% - var(--art-width));
-  line-height: 1.4;
+  line-height: clamp(1.12em, 24px, 1.3em);
+  flex: none;
 }
 .cards .tile .text strong span {
-  display: block;
+  -webkit-line-clamp: var(--title-lines);
+  text-wrap: balance;
   min-width: 0;
   overflow-wrap: anywhere;
   user-select: text;
 }
 .cards .tile .text .desc {
-  min-height: 1.55em;
-  line-height: 1.55;
+  flex: none;
+  min-height: 0;
+  max-width: calc(
+    100% - clamp(0px, -1000 * var(--caption-gap), var(--art-width))
+  );
+  display: block;
+  white-space: nowrap;
+  line-height: 1.3;
   color: #475e75;
   font-size: calc(14px * var(--scale));
   overflow: hidden;
@@ -1244,32 +1257,19 @@ footer .stretch {
   overflow-wrap: anywhere;
 }
 .tabs button {
-  font-size: calc(14px * var(--scale));
+  font-size: 14px;
 }
 @media (min-width: 1430px) {
   .cards .tile {
-    --art-width: calc(129px * var(--scale));
-    --top-height: calc(70px * var(--scale) - 12px);
-  }
-  .cards .tile .art,
-  .cards .tile .skill-mark {
-    width: var(--art-width);
-    height: calc(98px * var(--scale));
+    --art-width: calc(min(32cqw, 129px) * var(--scale));
   }
 }
 @media (max-width: 1160px) {
-  .cards .tile .art,
-  .cards .tile .skill-mark {
-    width: var(--art-width);
-    height: calc(72px * var(--scale));
-  }
   .cards .tile .text strong {
-    max-width: 100%;
     font-size: calc(18px * var(--scale));
   }
   .cards .tile {
-    --top-height: calc(72px * var(--scale) - 7px);
-    --art-width: calc(90px * var(--scale));
+    --art-width: calc(min(32cqw, 90px) * var(--scale));
   }
 }
 @media (max-width: 1020px) {
@@ -1513,11 +1513,15 @@ footer .stretch {
   overflow-wrap: anywhere;
 }
 .cards .tile .card-alias {
-  margin-left: 24px;
+  margin: -6px 0 0 24px;
+  height: 30px;
+  padding-block: 0;
   max-width: calc(100% - var(--art-width) - 24px);
 }
-.cards .tile .card-alias + .info {
-  padding-top: max(0px, calc(var(--top-height) - 27px));
+.cards .tile .card-alias span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .cards .card-alias.named {
   color: #2c5387;
@@ -1637,18 +1641,5 @@ footer .stretch {
   }
   .tone output {
     width: 34px;
-  }
-}
-@media (max-width: 520px) {
-  .cards .tile .card-alias {
-    max-width: calc(100% - 24px);
-  }
-  .cards .tile .card-alias + .info {
-    position: relative;
-    padding-top: calc(72px * var(--scale) + 5px);
-  }
-  .cards .tile :is(.art, .skill-mark) {
-    top: 0;
-    right: -8px;
   }
 }
