@@ -67,6 +67,41 @@ class RuleFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.save(x)
 
+    def test_display_names(self):
+        skill = m.HOME / ".agents/skills/sample/SKILL.md"
+        m.put(skill, "# Sample")
+        v = m.Vault(False)
+        key = "skills/sample"
+
+        def current():
+            return next(x for x in v.catalog()["items"] if x["id"] == key)
+
+        self.assertEqual(current()["suggestion"], "sample")
+        head = v.head
+        m.put(
+            m.cache_file(key, current()),
+            m.dump({"title": "自动短名", "summary": "概括"}),
+        )
+        self.assertEqual(current()["suggestion"], "自动短名")
+        m.cache_file(key, current()).unlink()
+        m.put(
+            m.DATA / "display-names.json",
+            m.dump({key: {"title": "本机预设", "icon": "Box"}}),
+        )
+        v = m.Vault(False)
+        self.assertEqual(v.head, head)
+        self.assertEqual(current()["suggestion"], "本机预设")
+        v.save(dict(current(), alias="自定义名称"))
+        self.assertEqual(m.read(skill), "# Sample")
+        m.put(skill, "# Sample revised")
+        v.scan(True)
+        self.assertEqual(current()["alias"], "自定义名称")
+        self.assertEqual(current()["name"], "sample")
+        v.save(dict(current(), alias=""))
+        self.assertEqual(current()["alias"], "")
+        self.assertEqual(current()["suggestion"], "本机预设")
+        self.assertEqual(v.past(key, v.log(key)[1]["ref"])["alias"], "自定义名称")
+
     def test_local_shelf_preferences(self):
         skill = m.HOME / ".agents/skills/demo/SKILL.md"
         m.put(skill, "# Demo")

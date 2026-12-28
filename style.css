@@ -341,12 +341,17 @@ main:has(.library) .search input {
   width: 100%;
   border-radius: 14px;
   gap: 12px;
-  padding: 14px 20px;
-  font-size: 17px;
-  color: #1e304b;
+  padding: 10px 20px;
+  font-size: 16px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--wash) 68%, white);
+}
+.section-head[aria-expanded="true"] {
+  border-radius: 14px 14px 0 0;
 }
 .section-head:hover {
-  background: #f6f9ff;
+  background: var(--wash);
+  color: var(--tone);
 }
 .section-head strong {
   overflow-wrap: anywhere;
@@ -356,11 +361,12 @@ main:has(.library) .search input {
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 8px;
-  background: #eff3f8;
+  background: #ffffffcc;
   font-size: 13px;
   color: #55657a;
 }
 .section-head .icon {
+  background: transparent !important;
   margin: 0;
   width: 34px;
   height: 34px;
@@ -436,8 +442,8 @@ main:has(.library) .search input {
   color: var(--a);
 }
 .info {
-  align-items: flex-start;
-  gap: 14px;
+  align-items: center;
+  gap: 16px;
   min-width: 0;
 }
 .icon {
@@ -452,8 +458,33 @@ main:has(.library) .search input {
 .text {
   min-width: 0;
 }
+.skill-mark {
+  flex: 0 0 auto;
+  height: 46px;
+  width: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+}
+.skill-mark svg {
+  stroke-width: 2;
+}
+.source-name {
+  font:
+    14px "Segoe UI",
+    sans-serif;
+  color: #63738a;
+  margin-left: 12px;
+  overflow-wrap: anywhere;
+}
+.section-head ~ .cards {
+  padding-top: 18px;
+}
+.cards .info {
+  align-items: flex-start;
+}
 .text strong {
-  font-size: 17px;
+  font-size: 18px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -474,8 +505,8 @@ main:has(.library) .search input {
 }
 .text .desc {
   font-size: 15px;
-  color: #50617a;
-  margin-top: 6px;
+  color: #4e6077;
+  margin-top: 5px;
   line-height: 1.6;
 }
 .recent {
@@ -842,6 +873,11 @@ footer input {
   }
   .toolbar select {
     padding: 4px;
+  }
+  .skill-mark {
+    height: 36px;
+    width: 36px;
+    border-radius: 10px;
   }
   .entry .icon {
     display: none;

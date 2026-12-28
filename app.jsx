@@ -4,6 +4,35 @@ import { createRoot } from "react-dom/client";
 import MDEditor from "@uiw/react-md-editor";
 import sanitize from "rehype-sanitize";
 import {
+  MousePointer2,
+  FileScan,
+  ListChecks,
+  Presentation,
+  Sheet,
+  ChartColumn,
+  PanelsTopLeft,
+  ChartPie,
+  PackageOpen,
+  Clapperboard,
+  Video,
+  Table2,
+  CalendarDays,
+  ContactRound,
+  HardDrive,
+  BellRing,
+  Mail,
+  AudioLines,
+  Network,
+  Workflow,
+  Bot,
+  Brush,
+  Images,
+  Palette,
+  ScanLine,
+  ArrowRightLeft,
+  Armchair,
+  Terminal,
+  Download,
   Brain,
   Star,
   ChevronsUpDown,
@@ -103,6 +132,88 @@ const Icon = ({ c, size = 19 }) => {
     </span>
   );
 };
+const skillIcons = {
+  MousePointer2,
+  FileText,
+  FileScan,
+  ListChecks,
+  Presentation,
+  Sheet,
+  ChartColumn,
+  PanelsTopLeft,
+  ChartPie,
+  PackageOpen,
+  Clapperboard,
+  Box,
+  Video,
+  History,
+  Search,
+  Table2,
+  CalendarDays,
+  MessagesSquare,
+  ContactRound,
+  HardDrive,
+  BellRing,
+  Mail,
+  AudioLines,
+  Network,
+  Workflow,
+  Bot,
+  BookOpen,
+  Brush,
+  Sparkles,
+  Images,
+  Palette,
+  ScanLine,
+  Layers,
+  ArrowRightLeft,
+  Armchair,
+  Send,
+  Terminal,
+  Image,
+  Settings2,
+  FileCheck2,
+  PenTool,
+  Download,
+};
+const tones = [
+  ["#255ec5", "#e8f0ff"],
+  ["#7345c3", "#f0e9ff"],
+  ["#087667", "#dcf6ef"],
+  ["#b24a15", "#fff0df"],
+  ["#ae366e", "#fee7f3"],
+  ["#106f97", "#dff3ff"],
+];
+const displayName = (x) => x.alias || x.suggestion || x.name;
+function SkillIcon({ item }) {
+  if (item.rule) return <Icon c={item.category} />;
+  const index = Object.keys(skillIcons).indexOf(item.icon);
+  const symbol = index < 0 ? null : skillIcons[item.icon];
+  const task = displayName(item) + " " + item.name;
+  const Glyph =
+    symbol ||
+    (/搜索|查找|search/i.test(task)
+      ? Search
+      : /图像|照片|图片|image|photo/i.test(task)
+        ? Image
+        : /视频|剪辑|video/i.test(task)
+          ? Film
+          : /文档|document/i.test(task)
+            ? FileText
+            : paint(item.category)[2]);
+  const code =
+    index < 0 ? [...item.id].reduce((n, c) => n + c.codePointAt(0), 0) : index;
+  const [color, background] = tones[code % tones.length];
+  return (
+    <span
+      className="skill-mark"
+      aria-hidden="true"
+      style={{ color, background }}
+    >
+      <Glyph size={23} />
+    </span>
+  );
+}
 function Github() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
@@ -279,12 +390,16 @@ function App() {
         ? b.mtime - a.mtime
         : (sort === "分类"
             ? categories.indexOf(a.category) - categories.indexOf(b.category)
-            : 0) || a.name.localeCompare(b.name),
+            : 0) ||
+          (sort === "名称"
+            ? displayName(a).localeCompare(displayName(b), "zh-CN")
+            : a.name.localeCompare(b.name)),
     );
   function matches(i) {
     const fields = [
       fullText ? i.text : "",
       i.name,
+      displayName(i),
       i.summary,
       i.note,
       i.category,
@@ -314,7 +429,8 @@ function App() {
       ),
     });
   const dirty =
-    item && ["text", "note", "category"].some((k) => item[k] !== draft[k]);
+    item &&
+    ["text", "note", "category", "alias"].some((k) => item[k] !== draft[k]);
   const leave = () => !dirty || confirm("放弃还没保存的修改？");
   const close = () => {
     if (busy === "保存中") return;
@@ -565,7 +681,7 @@ function App() {
                 ref={search}
                 value={searchInput}
                 onChange={(e) => Q(e.target.value)}
-                placeholder="搜索技能、规则、备注或路径"
+                placeholder="搜索中文名、原名、规则或备注"
               />
               {query ? (
                 <button onClick={() => Q("")}>
@@ -690,6 +806,10 @@ function App() {
                       {grouped && (
                         <button
                           className="section-head"
+                          style={{
+                            "--tone": paint(category)[0],
+                            "--wash": paint(category)[1],
+                          }}
                           aria-expanded={!closed}
                           onClick={() => setMode(closed ? "preview" : "closed")}
                         >
@@ -718,10 +838,12 @@ function App() {
                                 onClick={() => open(x)}
                               >
                                 <div className="info">
-                                  {!grouped && <Icon c={x.category} />}
+                                  <SkillIcon item={x} />
                                   <div className="text">
                                     <strong>
-                                      <span title={x.name}>{x.name}</span>
+                                      <span title={x.name}>
+                                        {displayName(x)}
+                                      </span>
                                       {queue.includes(x.id) ? (
                                         <LoaderCircle
                                           className="spin"
@@ -765,17 +887,20 @@ function App() {
                                   </div>
                                 </div>
                                 <div className="actions">
-                                  {!grouped && (
-                                    <span
-                                      className="chip"
-                                      style={{
-                                        color: paint(x.category)[0],
-                                        background: paint(x.category)[1],
-                                      }}
-                                    >
-                                      {x.category}
-                                    </span>
-                                  )}
+                                  {!grouped &&
+                                    (query ||
+                                      (filter !== "分类/" + x.category &&
+                                        filter !== x.category)) && (
+                                      <span
+                                        className="chip"
+                                        style={{
+                                          color: paint(x.category)[0],
+                                          background: paint(x.category)[1],
+                                        }}
+                                      >
+                                        {x.category}
+                                      </span>
+                                    )}
                                   {sort === "最近更新" && (
                                     <span className="date">{fmt(x.mtime)}</span>
                                   )}
@@ -868,9 +993,14 @@ function App() {
         >
           <div className="drawer">
             <div className="dhead">
-              <Icon c={item.category} />
+              <SkillIcon item={item} />
               <div className="stretch">
-                <h2>{item.name}</h2>
+                <h2>
+                  {displayName(item)}
+                  {displayName(item) !== item.name && (
+                    <span className="source-name">{item.name}</span>
+                  )}
+                </h2>
                 <button
                   className="path"
                   title={item.path}
@@ -981,6 +1111,22 @@ function App() {
                 </>
               ) : tab === "备注" ? (
                 <>
+                  {!item.rule && (
+                    <>
+                      <label htmlFor="display-title">显示名称</label>
+                      <input
+                        id="display-title"
+                        maxLength={24}
+                        value={draft.alias || ""}
+                        onChange={(e) => D({ ...draft, alias: e.target.value })}
+                        placeholder={item.suggestion || item.name}
+                      />
+                      <p className="muted">
+                        留空使用默认名称「{item.suggestion || item.name}
+                        」。原名仍可搜索，技能调用方式不变。
+                      </p>
+                    </>
+                  )}
                   <label>自动概括</label>
                   <p>{item.summary}</p>
                   {item.recent && <p className="recent">{item.recent}</p>}
@@ -1040,6 +1186,7 @@ function App() {
                     <>
                       <h3>{past.change}</h3>
                       <p className="muted">{past.summary}</p>
+                      {!item.rule && <p>显示名称　{displayName(past)}</p>}
                       <p>
                         备注　{past.note || "无"}　 ·　分类　{past.category}
                       </p>
@@ -1054,6 +1201,7 @@ function App() {
                                 item.editable && past.text
                                   ? past.text
                                   : item.text,
+                              alias: past.alias,
                               note: past.note,
                               category: past.category,
                               message: "恢复至 v" + past.version,
@@ -1182,7 +1330,7 @@ function App() {
               <>
                 <p>
                   {modal.startsWith("用")
-                    ? "只处理当前已保存的文档，结果会更新用途概括和最近变化，保留手写备注。"
+                    ? "只处理当前已保存的文档。更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
                     : "开启后，仅自动处理之后新增或正文有变化的个人技能和可编辑的持久规则。原有文档可在概览中单独生成。"}
                 </p>
                 <p className="warn">
@@ -1224,7 +1372,7 @@ function App() {
                 />
                 <p className="warn">
                   包含所有已记录的个人
-                  SKILL.md、全局规则、项目和工作目录规则（含只读镜像）、概括、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
+                  SKILL.md、全局规则、项目和工作目录规则（含只读镜像）、概括、自定义名称、备注及历史版本，可能含本机路径或敏感信息。不包含技能附件、系统和插件原文。
                 </p>
                 <label className="confirm">
                   <input
