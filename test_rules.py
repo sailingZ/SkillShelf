@@ -193,7 +193,7 @@ class RuleFiles(unittest.TestCase):
         old = dict(alias=122, name=88, description=109, art=42)
         m.put(m.DATA / "settings.json", m.dump({"cardScales": old, "tone": 22}))
         v = m.Vault(False)
-        default = dict.fromkeys(m.CARD_BASE, 100)
+        default = dict.fromkeys(m.CARD_BASE, 100) | {"tone": 100, "opacity": 79}
         self.assertEqual(v.prefs["cardStyle"], {**default, "showArt": True})
         v.shelf_view({"cardStyle": {"art": 173, "showArt": False}})
         prefs = m.Vault(False).prefs
@@ -203,6 +203,22 @@ class RuleFiles(unittest.TestCase):
         self.assertFalse(hidden["showArt"])
         self.assertEqual(hidden["art"], 100)
         self.assertEqual(m.load_card_style({"cardScale": 95})["name"], 108)
+
+    def test_card_color_controls(self):
+        legacy = m.load_card_style({"cardStyle": {"tone": 150}})
+        self.assertEqual((legacy["tone"], legacy["opacity"]), (100, 96))
+        v = m.Vault(False)
+        for part in ("tone", "opacity"):
+            for invalid in (True, -1, 101, "50", 61.2):
+                with self.assertRaises(ValueError):
+                    v.shelf_view({"cardStyle": {part: invalid}})
+        v.shelf_view({"cardStyle": {"tone": 0, "opacity": 100}})
+        v.shelf_view({"cardStyle": {"showArt": False}})
+        saved = m.Vault(False).prefs["cardStyle"]
+        self.assertEqual((saved["tone"], saved["opacity"], saved["showArt"]), (0, 100, False))
+        v.shelf_view({"cardStyle": {"opacity": 0}})
+        saved = m.Vault(False).prefs["cardStyle"]
+        self.assertEqual((saved["tone"], saved["opacity"]), (0, 0))
 
     def test_local_shelf_preferences(self):
         skill = m.HOME / ".agents/skills/demo/SKILL.md"
@@ -224,8 +240,8 @@ class RuleFiles(unittest.TestCase):
         for invalid in ([], 95, {}, {"showArt": 1}, {"other": 99}, {"art": 90, "name": 201}):
             with self.assertRaises(ValueError):
                 v.shelf_view({"cardStyle": invalid})
-        self.assertEqual(v.prefs["cardStyle"], {**dict.fromkeys(m.CARD_BASE, 100), "showArt": True})
-        expected = dict(alias=50, name=200, description=116, art=130, tone=58, showArt=False)
+        self.assertEqual(v.prefs["cardStyle"], {**dict.fromkeys(m.CARD_BASE, 100), "tone": 100, "opacity": 79, "showArt": True})
+        expected = dict(alias=50, name=200, description=116, art=130, tone=58, opacity=0, showArt=False)
         for part, value in expected.items():
             v.shelf_view({"cardStyle": {part: value}})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))

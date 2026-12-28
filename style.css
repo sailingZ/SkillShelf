@@ -1067,7 +1067,7 @@ footer input {
   object-fit: contain;
   user-select: none;
 }
-.tile .app-icon {
+.cards .tile :is(.art, .skill-mark) {
   opacity: var(--icon-opacity);
   filter: saturate(var(--icon-saturation));
 }
@@ -1101,8 +1101,8 @@ main:has(.elements-toggle) .search {
 .shelf-sliders {
   display: grid;
   flex: 1 0 100%;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
-  gap: clamp(16px, 2.4vw, 52px);
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+  gap: clamp(14px, 1.8vw, 40px);
   padding: 14px 0 2px;
   border-top: 1px solid var(--b);
 }
@@ -1646,7 +1646,14 @@ footer .stretch {
 .cards .alias-input:read-only {
   opacity: 0.7;
 }
-@media (max-width: 1080px) {
+@media (max-width: 1260px) {
+  .element-actions {
+    grid-column: 1/-1;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 24px;
+  }
   .shelf-sliders {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 24px;
@@ -1696,7 +1703,7 @@ footer .stretch {
     flex: 1;
   }
   .tone span {
-    min-width: 48px;
+    min-width: 72px;
   }
   .tone output {
     min-width: 34px;

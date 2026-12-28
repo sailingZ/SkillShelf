@@ -422,8 +422,9 @@ const cardParts = {
   alias: "备注名",
   name: "技能原名",
   description: "用途说明",
-  art: "插图",
+  art: "图标大小",
   tone: "图标浓度",
+  opacity: "图标不透明度",
 };
 const defaultStyle = {
   alias: 100,
@@ -431,18 +432,19 @@ const defaultStyle = {
   description: 100,
   art: 100,
   tone: 100,
+  opacity: 79,
   showArt: true,
 };
 
-function ShelfSlider({ title, value, preview, commit, disabled }) {
+function ShelfSlider({ title, value, preview, commit, disabled, isSize }) {
   return (
     <label className="tone">
       <span>{title}</span>
       <input
         type="range"
         aria-label={title}
-        min={50}
-        max={200}
+        min={isSize ? 50 : 0}
+        max={isSize ? 200 : 100}
         step={1}
         disabled={disabled}
         value={value}
@@ -488,7 +490,6 @@ function App() {
   const style = { ...defaultStyle, ...data.cardStyle, ...styleDraft };
   const scale = (part) =>
     ((data.cardBase?.[part] ?? 100) * style[part]) / 10000;
-  const tone = scale("tone") * 100;
   // Reserve space for the alias and caption even at maximum magnification.
   const aliasHeight = Math.max(30, 18.6 * scale("alias"));
   const aliasTop = aliasHeight > 36 ? 7 : 11;
@@ -499,7 +500,7 @@ function App() {
   const room = 134 - aliasTop - aliasHeight - 18.2 * scale("description");
   const titleLines = Math.max(1, Math.min(3, Math.floor(room / nameLine)));
   const mix = (orig, quiet) =>
-    "color-mix(in srgb, " + orig + " " + tone + "%, " + quiet + ")";
+    "color-mix(in srgb, " + orig + " 22%, " + quiet + ")";
 
   const query = searchInput.trim();
   const main = useRef(),
@@ -889,7 +890,7 @@ function App() {
     <div
       className="layout"
       style={{
-        "--icon-opacity": Math.min(1, 0.45 + style.tone * 0.0034),
+        "--icon-opacity": style.opacity / 100,
         "--icon-saturation": style.tone / 100,
         "--ink": mix("#154eac", "#b8c0ca"),
         "--mid": mix("#b5d5ff", "#f1f3f6"),
@@ -1048,9 +1049,11 @@ function App() {
                   <ShelfSlider
                     key={part}
                     title={title}
+                    isSize={part !== "tone" && part !== "opacity"}
                     value={style[part]}
                     disabled={
-                      !style.showArt && (part === "art" || part === "tone")
+                      !style.showArt &&
+                      ["art", "tone", "opacity"].includes(part)
                     }
                     preview={(value) => previewStyle({ [part]: value })}
                     commit={(value) => saveStyle({ [part]: value })}
@@ -1064,7 +1067,7 @@ function App() {
                       checked={style.showArt}
                       onChange={(e) => saveStyle({ showArt: e.target.checked })}
                     />
-                    显示插图
+                    显示图标
                   </label>
                   <button
                     className="restore-style"
