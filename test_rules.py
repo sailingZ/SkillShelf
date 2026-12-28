@@ -67,6 +67,25 @@ class RuleFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.save(x)
 
+    def test_section_cache(self):
+        skill = m.HOME / ".agents/skills/sample/SKILL.md"
+        m.put(skill, "# Demo\n## 源文件\n保留原件。")
+        v = m.Vault(False)
+        key = "skills/sample"
+        def current():
+            return next(x for x in v.catalog()["items"] if x["id"] == key)
+
+        cache = m.cache_file(key, current())
+        m.put(cache, m.dump({"summary": "旧概括"}))
+        self.assertEqual(current()["sections"], [])
+        point = {"heading": "源文件", "point": "保留源文件。"}
+        m.put(cache, m.dump({"summary": "用途", "sections": [point, None, {"point": 3}]}))
+        self.assertEqual(current()["sections"], [point])
+        self.assertEqual(current()["summary"], "用途")
+        m.put(skill, "# Demo\n## 新内容\n请检查。")
+        v.scan(True)
+        self.assertNotIn("sections", current())
+
     def test_display_names(self):
         skill = m.HOME / ".agents/skills/sample/SKILL.md"
         m.put(skill, "# Sample")

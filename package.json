@@ -1,6 +1,6 @@
 {
   "name": "skill-shelf",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "description": "Codex 个性化管理",
   "scripts": {
     "build": "esbuild app.jsx --bundle --minify --outfile=app.js --legal-comments=eof"
@@ -10,9 +10,13 @@
     "@uiw/react-md-editor": "^4.2.8",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.96.0",
+    "mdast-util-to-string": "^4.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "rehype-sanitize": "^6.0.0"
+    "rehype-sanitize": "^6.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5"
   },
   "private": true
 }

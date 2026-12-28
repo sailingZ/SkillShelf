@@ -82,6 +82,7 @@ import {
   Archive,
 } from "lucide-react";
 import "./style.css";
+import { outline, splitBody, markPositions } from "./outline.mjs";
 const key = location.hash.slice(1),
   opts = {
     rehypePlugins: [sanitize],
@@ -248,12 +249,59 @@ function CardArt({ item }) {
 const cardName = (x) => (x.rule ? displayName(x) : x.name);
 const summary = (x) =>
   x.note.trim() || (x.ai ? x.summary : x.cardSummary) || x.summary;
-function BodyPreview({ text }) {
-  const metadata =
-    text.match(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/)?.[0] || "";
-  const body = text.slice(metadata.length);
+function Outline({ text, points, onJump, selected }) {
+  const rows = React.useMemo(() => outline(text, points), [text, points]);
+  const panel = useRef(null);
+  React.useLayoutEffect(() => {
+    if (selected)
+      panel.current
+        ?.querySelector('[aria-current="location"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+  if (!rows.length) return null;
   return (
-    <>
+    <nav className="outline" ref={panel} aria-label="正文提要">
+      <div className="outline-title">
+        <b>正文提要</b>
+        <small>
+          {rows.some((r) => r.ai) ? "含 Codex 提炼" : "本地摘录"} · 点击跳到正文
+        </small>
+      </div>
+      {rows.map((r) => (
+        <button
+          key={r.line}
+          aria-current={selected === r.line ? "location" : undefined}
+          className={r.level ? "subsection" : ""}
+          style={{ "--indent": Math.min(3, r.level) }}
+          onClick={() => onJump(r.line)}
+        >
+          <span className="outline-num">{r.number}</span>
+          <span className="outline-text">
+            {r.title && <strong>{r.title}</strong>}
+            {r.point && <span>{r.point}</span>}
+          </span>
+          <ChevronRight size={15} />
+        </button>
+      ))}
+    </nav>
+  );
+}
+function BodyPreview({ text, jump }) {
+  const { metadata, body } = splitBody(text);
+  const box = useRef(null);
+  React.useLayoutEffect(() => {
+    if (!jump || !box.current) return;
+    const pane = box.current.closest(".reading");
+    const target = pane.querySelector('[data-reader-line="' + jump + '"]');
+    if (target) {
+      target.classList.add("jump-target");
+      target.scrollIntoView({ block: "start" });
+      target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    }
+  }, [jump, text]);
+  return (
+    <div ref={box} className="document-body">
       {body.trim() && metadata ? (
         <details className="metadata">
           <summary>文件头信息</summary>
@@ -261,11 +309,15 @@ function BodyPreview({ text }) {
         </details>
       ) : null}
       {body.trim() ? (
-        <MDEditor.Markdown source={body} {...opts} />
+        <MDEditor.Markdown
+          source={body}
+          {...opts}
+          rehypePlugins={[sanitize, markPositions]}
+        />
       ) : (
         <pre>{text}</pre>
       )}
-    </>
+    </div>
   );
 }
 function App() {
@@ -288,6 +340,7 @@ function App() {
     [version, V] = state(""),
     [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
+  const [jump, setJump] = state(null);
   const [toneDraft, setTone] = state(null);
   const tone = toneDraft ?? data.tone ?? 55;
   const mix = (orig, quiet) =>
@@ -522,10 +575,12 @@ function App() {
     if (!x) return;
     if (!leave()) return;
     I(x);
+    setJump(null);
     D({ ...x, message: "" });
     changeTab(t, x);
   }
   async function changeTab(t, x = item) {
+    if (t !== "概览") setJump(null);
     T(t);
     pending.current++;
     if (t === "历史") {
@@ -562,6 +617,7 @@ function App() {
       let x = d.items.find((i) => i.id === item.id);
       I(x);
       D({ ...x, message: "" });
+      setJump(null);
       T(reading ? "正文" : "概览");
       tell("已保存 · v" + x.version);
     });
@@ -1149,7 +1205,7 @@ function App() {
                 <>
                   <div className="abstract">
                     <div className="line">
-                      <b>{item.ai ? "Codex 概括" : "用途概括"}</b>
+                      <b>用途</b>
                       <div className="stretch" />
                       {item.editable && (
                         <button
@@ -1214,6 +1270,17 @@ function App() {
                       <p className="mynote">我的备注　{draft.note}</p>
                     )}
                   </div>
+                  <Outline
+                    text={draft.text}
+                    points={
+                      draft.text === item.text ? item.sections : undefined
+                    }
+                    selected={jump}
+                    onJump={(line) => {
+                      setJump(line);
+                      T("正文");
+                    }}
+                  />
                 </>
               ) : tab === "备注" ? (
                 <>
@@ -1272,10 +1339,13 @@ function App() {
                     preview="edit"
                     value={draft.text}
                     previewOptions={opts}
-                    onChange={(s) => D({ ...draft, text: s ?? "" })}
+                    onChange={(s) => {
+                      setJump(null);
+                      D({ ...draft, text: s ?? "" });
+                    }}
                   />
                 ) : (
-                  <BodyPreview text={draft.text} />
+                  <BodyPreview text={draft.text} jump={jump} />
                 )
               ) : (
                 <>
@@ -1448,7 +1518,7 @@ function App() {
               <>
                 <p>
                   {modal.startsWith("用")
-                    ? "只处理当前已保存的文档。更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
+                    ? "只处理当前已保存的文档。提炼各节要点，更新用途概括和最近变化，为技能建议中文短名，保留自定义名称和手写备注。"
                     : "开启后，仅自动处理之后新增或正文有变化的个人技能和可编辑的持久规则。原有文档可在概览中单独生成。"}
                 </p>
                 <p className="warn">
@@ -1456,7 +1526,7 @@ function App() {
                   OpenAI，消耗 Codex 用量。不会调用 API Key。敏感文档请勿启用。
                 </p>
                 <p className="muted">
-                  同一文档未变化时不会自动重跑。失败时保留原概括，可手动重试。关闭开关会清空待执行的自动任务，已提交的请求仍可能计入用量。
+                  超长文档仅发送首尾部分，未生成的章节保留本地摘录。失败时保留原概括，可手动重试。关闭开关会清空待执行的自动任务，已提交的请求仍可能计入用量。
                 </p>
                 {data.aierror && <p className="warn">{data.aierror}</p>}
                 <button
