@@ -154,13 +154,6 @@ aside {
   font-weight: 600;
   letter-spacing: 0.6px;
 }
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin: 0 4px;
-  flex-shrink: 0;
-}
 .navbottom {
   padding: 12px 0;
   border-top: 1px solid var(--b);
@@ -1060,10 +1053,6 @@ footer input {
 }
 .navs {
   scrollbar-gutter: stable;
-}
-.nav .dot {
-  width: 8px;
-  height: 8px;
 }
 .w-md-editor-toolbar button svg {
   max-height: 15px;

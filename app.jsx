@@ -418,9 +418,7 @@ function App() {
             ? ruleMatch(i, filter)
             : filter === "所有"
               ? i.kind !== "规则"
-              : filter.startsWith("分类/")
-                ? i.kind === "个人" && i.category === filter.slice(3)
-                : i.kind === filter,
+              : i.kind === filter,
     )
     .sort((a, b) =>
       sort === "最近更新"
@@ -624,9 +622,7 @@ function App() {
           ? "个人技能"
           : filter === "所有"
             ? "所有技能"
-            : filter.startsWith("分类/")
-              ? filter.slice(3)
-              : filter + "技能";
+            : filter + "技能";
   const sync = () => {
     R(data.repo || "");
     A(false);
@@ -683,15 +679,6 @@ function App() {
               f,
               [<Layers />, <FileText />, <Folder />, <MessagesSquare />][j],
               items.filter((i) => ruleMatch(i, f)).length,
-            ),
-          )}
-          <div className="cap">个人分类</div>
-          {categories.map((c) =>
-            nav(
-              "分类/" + c,
-              c,
-              <b className="dot" style={{ background: paint(c)[0] }} />,
-              pers.filter((i) => i.category === c).length,
             ),
           )}
         </div>
@@ -1010,9 +997,7 @@ function App() {
                                   {(!grid || x.rule) && (
                                     <>
                                       {!grouped &&
-                                        (query ||
-                                          (filter !== "分类/" + x.category &&
-                                            filter !== x.category)) && (
+                                        (query || filter !== x.category) && (
                                           <span
                                             className="chip"
                                             style={{
