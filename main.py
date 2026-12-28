@@ -1,3 +1,4 @@
+from codex_cli import resolve_codex, child_env
 import memory_view
 import rules
 import sys, os, json, time, re, hashlib, subprocess, shutil, threading, webbrowser, secrets, traceback, difflib, urllib.request, urllib.error
@@ -105,11 +106,12 @@ def change(a, b):
 def registry():
     proc = None
     try:
-        exe = shutil.which("codex.exe")
+        exe = resolve_codex()
         if not exe:
             return None
         proc = subprocess.Popen(
             [exe, "app-server", "--listen", "stdio://"],
+            env=child_env(exe),
             stdin=-1,
             stdout=-1,
             stderr=subprocess.DEVNULL,
@@ -224,12 +226,12 @@ import tempfile
 
 
 def codex_abstract(text, delta):
-    exe = shutil.which("codex.exe")
+    exe = resolve_codex()
     if not exe:
-        raise ValueError("找不到 Codex CLI。")
+        raise ValueError("未找到可运行的 Codex CLI，请检查 Codex 桌面版或命令行安装。")
     env = {
         k: v
-        for k, v in os.environ.items()
+        for k, v in child_env(exe).items()
         if k.upper()
         not in (
             "CODEX_API_KEY",
@@ -662,6 +664,7 @@ class Vault:
                             rel,
                         )
                         self.head = git("rev-parse", "HEAD").strip()
+                    self.aierror = ""
             except Exception as e:
                 with guard:
                     self.aierror = (
@@ -934,7 +937,12 @@ if __name__ == "__main__":
     try:
         import ctypes
 
-        if "--memory-check" in sys.argv:
+        if "--check-cli-summary" in sys.argv:
+            report = codex_abstract(
+                "示例工具，按镜头编号整理素材，并检查同名文件。", "+ 检查同名文件。"
+            )
+            put(ROOT / "summary-check.json", dump(report))
+        elif "--memory-check" in sys.argv:
             inspection = memory_view.lookup({})
             put(
                 ROOT / "memory-check.json",
@@ -949,6 +957,8 @@ if __name__ == "__main__":
                 dump(
                     dict(
                         count=len(v.items),
+                        plugin_count=sum(x["kind"] == "插件" for x in v.items.values()),
+                        cli_ok=bool(resolve_codex()),
                         rules=[
                             x["rule"]["scope"]
                             for x in v.items.values()
@@ -980,6 +990,7 @@ if __name__ == "__main__":
         msg = traceback.format_exc()
         if (
             "--check" in sys.argv
+            or "--check-cli-summary" in sys.argv
             or "--demo" in sys.argv
             or "--memory-check" in sys.argv
         ):
