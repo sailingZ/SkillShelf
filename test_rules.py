@@ -111,6 +111,10 @@ class RuleFiles(unittest.TestCase):
         key = x["id"]
         v.shelf_view({"favorite": key, "active": True})
         v.shelf_view({"groups": {x["category"]: "closed"}})
+        for invalid in (True, "55", -1, 101):
+            with self.assertRaises(ValueError):
+                v.shelf_view({"tone": invalid})
+        v.shelf_view({"tone": 38})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))
         with self.assertRaises(ValueError):
             v.shelf_view({"favorite": "AGENTS", "active": True})
@@ -121,6 +125,7 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(catalog["favorites"], [key])
         self.assertEqual(catalog["groups"][x["category"]], "closed")
         self.assertNotIn("grid", catalog)
+        self.assertEqual(catalog["tone"], 38)
         self.assertEqual(reloaded.head, head)
         self.assertEqual(m.read(skill), "# Demo")
         self.assertEqual(m.git("status", "--porcelain").strip(), "")

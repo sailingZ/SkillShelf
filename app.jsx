@@ -221,9 +221,38 @@ function Github() {
     </svg>
   );
 }
+import { Etching } from "./Etching";
+const artIcons = [
+  "Box",
+  "Video",
+  "History",
+  "Clapperboard",
+  "Layers",
+  "Brush",
+  "Sparkles",
+  "Images",
+  "Palette",
+  "ScanLine",
+  "Armchair",
+  "Send",
+  "PackageOpen",
+  "Search",
+  "ArrowRightLeft",
+];
+function CardArt({ item }) {
+  const id = artIcons.indexOf(item.icon);
+  return id >= 0 && !item.rule ? (
+    <Etching id={id} />
+  ) : (
+    <SkillIcon item={item} />
+  );
+}
+const headline = (x) => x.alias || x.cardTitle || displayName(x);
+const summary = (x) =>
+  x.note.trim() || (x.ai ? x.summary : x.cardSummary) || x.summary;
 function App() {
   const [data, set] = state({ items: [], errors: [] }),
-    [filter, F] = state("个人"),
+    [filter, F] = state("所有"),
     [searchInput, Q] = state(""),
     [fullText, setFullText] = state(false),
     [sort, S] = state("分类"),
@@ -241,6 +270,11 @@ function App() {
     [version, V] = state(""),
     [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
+  const [toneDraft, setTone] = state(null);
+  const tone = toneDraft ?? data.tone ?? 55;
+  const mix = (orig, quiet) =>
+    "color-mix(in srgb, " + orig + " " + tone + "%, " + quiet + ")";
+
   const query = searchInput.trim();
   const main = useRef(),
     search = useRef(),
@@ -371,6 +405,8 @@ function App() {
       (Object.keys(palettes).indexOf(a) + 1 || 100) -
       (Object.keys(palettes).indexOf(b) + 1 || 100),
   );
+  const categoryRank = (c) =>
+    categories.includes(c) ? categories.indexOf(c) : categories.length;
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const view = items
     .filter((i) =>
@@ -390,10 +426,13 @@ function App() {
       sort === "最近更新"
         ? b.mtime - a.mtime
         : (sort === "分类"
-            ? categories.indexOf(a.category) - categories.indexOf(b.category)
+            ? categoryRank(a.category) - categoryRank(b.category) ||
+              a.category.localeCompare(b.category, "zh-CN")
             : 0) ||
           (sort === "名称"
-            ? displayName(a).localeCompare(displayName(b), "zh-CN")
+            ? grid
+              ? headline(a).localeCompare(headline(b), "zh-CN")
+              : displayName(a).localeCompare(displayName(b), "zh-CN")
             : a.name.localeCompare(b.name)),
     );
   function matches(i) {
@@ -401,6 +440,8 @@ function App() {
       fullText ? i.text : "",
       i.name,
       displayName(i),
+      headline(i),
+      summary(i),
       i.summary,
       i.note,
       i.category,
@@ -425,15 +466,15 @@ function App() {
   const [columns, setColumns] = state(3);
   effect(() => {
     if (!library.current || !grid) return;
-    // Keep previews aligned with complete rows as the window changes size.
+    // Preserve enough room for both the illustration and the title.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
-      setColumns(Math.max(1, Math.min(4, Math.floor((width + 16) / 292))));
+      setColumns(Math.max(1, Math.min(3, Math.floor((width + 16) / 275))));
     });
     observer.observe(library.current);
     return () => observer.disconnect();
   }, [grid, filter === "记忆"]);
-  const previewLimit = grid ? Math.max(4, columns * 2) : 4;
+  const previewLimit = 4;
   const allClosed = [...sections.keys()].every((c) => groups[c] === "closed");
   const toggleSections = () =>
     updateShelf({
@@ -592,7 +633,15 @@ function App() {
     M("同步到 GitHub");
   };
   return (
-    <div className="layout">
+    <div
+      className="layout"
+      style={{
+        "--ink": mix("#154eac", "#b8c0ca"),
+        "--mid": mix("#b5d5ff", "#f1f3f6"),
+        "--light": mix("#eef5ff", "#fafbfc"),
+        "--dark": mix("#659ff3", "#e2e7ec"),
+      }}
+    >
       <aside>
         <div className="brand">
           <b>
@@ -713,6 +762,29 @@ function App() {
               含正文
             </label>
             <span className="stretch" />
+            {grid && !inRules && (
+              <label className="tone">
+                图标浓度
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={tone}
+                  onChange={(e) => setTone(+e.target.value)}
+                  onPointerUp={(e) =>
+                    updateShelf({ tone: +e.currentTarget.value })
+                  }
+                  onKeyUp={(e) => {
+                    if (
+                      e.key.startsWith("Arrow") ||
+                      ["Home", "End", "PageUp", "PageDown"].includes(e.key)
+                    )
+                      updateShelf({ tone: +e.currentTarget.value });
+                  }}
+                />
+                <output>{tone}%</output>
+              </label>
+            )}
             <button
               className="btn"
               disabled={!!busy}
@@ -812,9 +884,10 @@ function App() {
                         ? "preview"
                         : "all";
                   const closed = mode === "closed";
-                  const limited = grouped && entries.length > previewLimit;
+                  const limited =
+                    !grid && grouped && entries.length > previewLimit;
                   const visible =
-                    mode === "preview"
+                    limited && mode === "preview"
                       ? entries.slice(0, previewLimit)
                       : entries;
                   const setMode = (next) =>
@@ -860,8 +933,12 @@ function App() {
                             {visible.map((x) => (
                               <div
                                 key={x.id}
-                                className="row entry"
-                                aria-label={displayName(x)}
+                                className={
+                                  "row entry" + (!x.rule && grid ? " tile" : "")
+                                }
+                                aria-label={
+                                  grid && !x.rule ? headline(x) : displayName(x)
+                                }
                                 tabIndex={0}
                                 onKeyDown={(e) => {
                                   if (
@@ -873,11 +950,17 @@ function App() {
                                 onClick={() => open(x)}
                               >
                                 <div className="info">
-                                  <SkillIcon item={x} />
+                                  {grid ? (
+                                    <CardArt item={x} />
+                                  ) : (
+                                    <SkillIcon item={x} />
+                                  )}
                                   <div className="text">
                                     <strong>
                                       <span title={x.name}>
-                                        {displayName(x)}
+                                        {grid && !x.rule
+                                          ? headline(x)
+                                          : displayName(x)}
                                       </span>
                                       {queue.includes(x.id) ? (
                                         <LoaderCircle
@@ -917,52 +1000,60 @@ function App() {
                                       className="desc"
                                       title={x.note.trim() || x.summary}
                                     >
-                                      {x.note.trim() || x.summary}
+                                      {grid
+                                        ? summary(x)
+                                        : x.note.trim() || x.summary}
                                     </div>
                                   </div>
                                 </div>
                                 <div className="actions">
-                                  {!grouped &&
-                                    (query ||
-                                      (filter !== "分类/" + x.category &&
-                                        filter !== x.category)) && (
-                                      <span
-                                        className="chip"
-                                        style={{
-                                          color: paint(x.category)[0],
-                                          background: paint(x.category)[1],
+                                  {(!grid || x.rule) && (
+                                    <>
+                                      {!grouped &&
+                                        (query ||
+                                          (filter !== "分类/" + x.category &&
+                                            filter !== x.category)) && (
+                                          <span
+                                            className="chip"
+                                            style={{
+                                              color: paint(x.category)[0],
+                                              background: paint(x.category)[1],
+                                            }}
+                                          >
+                                            {x.category}
+                                          </span>
+                                        )}
+                                      {sort === "最近更新" && (
+                                        <span className="date">
+                                          {fmt(x.mtime)}
+                                        </span>
+                                      )}
+                                      <button
+                                        className="ver"
+                                        title="查看版本历史"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          open(x, "历史");
                                         }}
                                       >
-                                        {x.category}
-                                      </span>
-                                    )}
-                                  {sort === "最近更新" && (
-                                    <span className="date">{fmt(x.mtime)}</span>
+                                        <History />v{x.version}
+                                      </button>
+                                      <button
+                                        className={
+                                          x.note.trim() ? "mini noted" : "mini"
+                                        }
+                                        title="编辑备注"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          open(x, "备注");
+                                        }}
+                                      >
+                                        <NotebookPen />
+                                        {grid &&
+                                          (x.note.trim() ? "已备注" : "备注")}
+                                      </button>
+                                    </>
                                   )}
-                                  <button
-                                    className="ver"
-                                    title="查看版本历史"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      open(x, "历史");
-                                    }}
-                                  >
-                                    <History />v{x.version}
-                                  </button>
-                                  <button
-                                    className={
-                                      x.note.trim() ? "mini noted" : "mini"
-                                    }
-                                    title="编辑备注"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      open(x, "备注");
-                                    }}
-                                  >
-                                    <NotebookPen />
-                                    {grid &&
-                                      (x.note.trim() ? "已备注" : "备注")}
-                                  </button>
                                   {!x.rule && (
                                     <button
                                       className="mini star"
@@ -1028,9 +1119,9 @@ function App() {
             if (e.target === e.currentTarget) close();
           }}
         >
-          <div className="drawer">
+          <div className="drawer" role="dialog" aria-label={displayName(item)}>
             <div className="dhead">
-              <SkillIcon item={item} />
+              <CardArt item={item} />
               <div className="stretch">
                 <h2>
                   {displayName(item)}
@@ -1047,15 +1138,19 @@ function App() {
                   <Copy size={13} />
                 </button>
               </div>
-              <button className="mini" onClick={close}>
+              <button className="mini" aria-label="关闭详情" onClick={close}>
                 <X />
               </button>
             </div>
             <div className="tabs">
-              {["概览", "备注", "正文", "历史"].map((t) => (
+              {["概览", "正文", "历史"].map((t) => (
                 <button
                   key={t}
-                  className={tab === t ? "active" : ""}
+                  className={
+                    tab === t || (t === "概览" && tab === "备注")
+                      ? "active"
+                      : ""
+                  }
                   onClick={() => changeTab(t)}
                 >
                   {t === "历史"
@@ -1068,12 +1163,8 @@ function App() {
                 </button>
               ))}
               <span className="stretch" />
-              <button onClick={() => ask(item)}>
-                <ScanSearch />
-                规则检查
-              </button>
             </div>
-            <div className={"pane " + (tab === "正文" ? "ed" : "")}>
+            <div key={tab} className={"pane " + (tab === "正文" ? "ed" : "")}>
               {tab === "概览" ? (
                 <>
                   <div className="abstract">
@@ -1101,6 +1192,12 @@ function App() {
                       </button>
                     </div>
                     <p>{item.summary}</p>
+                    {item.rule && (
+                      <button className="blue" onClick={() => ask(item)}>
+                        <ScanSearch size={14} />
+                        规则检查
+                      </button>
+                    )}
                     <small>文件更新于 {fmt(item.mtime, true)}</small>
                     {item.rule && (
                       <div className="rulemeta">
@@ -1148,6 +1245,10 @@ function App() {
                 </>
               ) : tab === "备注" ? (
                 <>
+                  <button className="blue" onClick={() => T("概览")}>
+                    <ArrowLeft size={15} />
+                    返回概览
+                  </button>
                   {!item.rule && (
                     <>
                       <label htmlFor="display-title">显示名称</label>
@@ -1243,7 +1344,7 @@ function App() {
                               category: past.category,
                               message: "恢复至 v" + past.version,
                             });
-                            T("备注");
+                            T("概览");
                             tell("已载入该版本，保存后才会生效");
                           }}
                         >

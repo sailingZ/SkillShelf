@@ -339,6 +339,10 @@ def decorate(key, x, presets=None):
     if key.startswith(("skills/", "system/", "plugins/")):
         preset = (presets or {}).get(key, {})
         result["icon"] = preset.get("icon", "")
+        for field in ("cardTitle", "cardSummary"):
+            value = preset.get(field)
+            if isinstance(value, str):
+                result[field] = value.strip()
         result["suggestion"] = preset.get("title") or generated_title or x["name"]
         result["alias"] = x.get("alias", "")
     return result
@@ -633,6 +637,10 @@ class Vault:
             stars = set(prefs.get("favorites", []))
             (stars.add if d["active"] else stars.discard)(key)
             prefs["favorites"] = sorted(stars)
+        elif "tone" in d:
+            if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:
+                raise ValueError("图标浓度应在 0 到 100 之间。")
+            prefs["tone"] = d["tone"]
         elif "groups" in d:
             groups = d["groups"]
             allowed = {x["category"] for x in self.items.values() if not x["rule"]}
