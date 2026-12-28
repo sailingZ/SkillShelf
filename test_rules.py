@@ -172,17 +172,37 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(current()["suggestion"], "本机预设")
         self.assertEqual(v.past(key, v.log(key)[1]["ref"])["alias"], "自定义名称")
 
-    def test_upgrade_shared_scale(self):
-        m.put(m.DATA / "settings.json", m.dump({"cardScale": 95, "tone": 18}))
+    def test_local_card_icons(self):
+        m.put(m.HOME / ".agents/skills/demo/SKILL.md", "# Demo")
         v = m.Vault(False)
-        self.assertEqual(v.prefs["cardScales"], dict.fromkeys(m.CARD_PARTS, 95))
-        v.shelf_view({"cardScales": {"name": 110}})
+        head = v.head
+        folder = m.DATA / "card-icons"
+        key = "skills/demo"
+        m.put(folder / "index.json", m.dump({key: "example.png", "invalid": "../test.png"}))
+        self.assertEqual(m.load_card_icons(), {})
+        (folder / "example.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        v.scan(True)
+        self.assertEqual(list(v.catalog()["cardIcons"]), [key])
+        self.assertNotIn("cardIcons", v.items[key])
+        self.assertEqual(v.head, head)
+        m.put(folder / "index.json", "invalid")
+        v.scan(True)
+        self.assertEqual(v.catalog()["cardIcons"], {})
+
+    def test_upgrade_card_style(self):
+        old = dict(alias=122, name=88, description=109, art=42)
+        m.put(m.DATA / "settings.json", m.dump({"cardScales": old, "tone": 22}))
+        v = m.Vault(False)
+        default = dict.fromkeys(m.CARD_BASE, 100)
+        self.assertEqual(v.prefs["cardStyle"], {**default, "showArt": True})
+        v.shelf_view({"cardStyle": {"art": 173, "showArt": False}})
         prefs = m.Vault(False).prefs
-        self.assertNotIn("cardScale", prefs)
-        self.assertEqual(prefs["tone"], 18)
-        self.assertEqual(prefs["cardScales"], {
-            "alias": 95, "name": 110, "description": 95, "art": 95
-        })
+        self.assertNotIn("cardScales", prefs)
+        self.assertEqual(prefs["cardStyle"], {**default, "art": 173, "showArt": False})
+        hidden = m.load_card_style({"cardScales": {"art": 0}})
+        self.assertFalse(hidden["showArt"])
+        self.assertEqual(hidden["art"], 100)
+        self.assertEqual(m.load_card_style({"cardScale": 95})["name"], 108)
 
     def test_local_shelf_preferences(self):
         skill = m.HOME / ".agents/skills/demo/SKILL.md"
@@ -193,30 +213,21 @@ class RuleFiles(unittest.TestCase):
         key = x["id"]
         v.shelf_view({"favorite": key, "active": True})
         v.shelf_view({"groups": {x["category"]: "closed"}})
-        for invalid in (True, "55", -1, 101):
-            with self.assertRaises(ValueError):
-                v.shelf_view({"tone": invalid})
         for invalid in (True, 11, 29, "16", 14.5):
             with self.assertRaises(ValueError):
                 v.shelf_view({"fontSize": invalid})
         v.shelf_view({"fontSize": 20})
-        for part in ("alias", "name", "description"):
+        for part in m.CARD_BASE:
+            for invalid in (False, 49, 201, "125", 110.5):
+                with self.assertRaises(ValueError):
+                    v.shelf_view({"cardStyle": {part: invalid}})
+        for invalid in ([], 95, {}, {"showArt": 1}, {"other": 99}, {"art": 90, "name": 201}):
             with self.assertRaises(ValueError):
-                v.shelf_view({"cardScales": {part: 79}})
-        for invalid in (True, -1, 141, "125", 110.5):
-            with self.assertRaises(ValueError):
-                v.shelf_view({"cardScales": {"art": invalid}})
-        for invalid in ([], 95, {}, {"other": 99}, {"art": 120, "name": 150}):
-            with self.assertRaises(ValueError):
-                v.shelf_view({"cardScales": invalid})
-        self.assertEqual(v.prefs["cardScales"], dict.fromkeys(m.CARD_PARTS, 100))
-        v.shelf_view({"cardScales": {"alias": 125}})
-        v.shelf_view({"cardScales": {"name": 93}})
-        v.shelf_view({"cardScales": {"description": 116}})
-        for size in (140, 79, 1, 0):
-            v.shelf_view({"cardScales": {"art": size}})
-            self.assertEqual(v.prefs["cardScales"]["art"], size)
-        v.shelf_view({"tone": 38})
+                v.shelf_view({"cardStyle": invalid})
+        self.assertEqual(v.prefs["cardStyle"], {**dict.fromkeys(m.CARD_BASE, 100), "showArt": True})
+        expected = dict(alias=50, name=200, description=116, art=130, tone=58, showArt=False)
+        for part, value in expected.items():
+            v.shelf_view({"cardStyle": {part: value}})
         m.put(m.DATA / "settings.json", m.dump({**v.prefs, "grid": False}))
         with self.assertRaises(ValueError):
             v.shelf_view({"favorite": "AGENTS", "active": True})
@@ -227,10 +238,8 @@ class RuleFiles(unittest.TestCase):
         self.assertEqual(catalog["favorites"], [key])
         self.assertEqual(catalog["groups"][x["category"]], "closed")
         self.assertNotIn("grid", catalog)
-        self.assertEqual(catalog["cardScales"], {
-            "alias": 125, "name": 93, "description": 116, "art": 0
-        })
-        self.assertEqual(catalog["tone"], 38)
+        self.assertEqual(catalog["cardStyle"], expected)
+        self.assertEqual(catalog["cardBase"], m.CARD_BASE)
         self.assertEqual(catalog["fontSize"], 20)
         self.assertEqual(reloaded.head, head)
         self.assertEqual(m.read(skill), "# Demo")

@@ -4,6 +4,7 @@ import rules
 import sys, os, json, time, re, hashlib, subprocess, shutil, threading, webbrowser, secrets, traceback, difflib, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import base64
 import yaml
 
 BASE = Path(__file__).resolve().parent
@@ -395,7 +396,51 @@ def decorate(key, x, presets=None):
     return result
 
 
-CARD_PARTS = ("alias", "name", "description", "art")
+def load_card_icons():
+    """Read optional local PNGs without adding them to saved documents or Git."""
+    folder = DATA / "card-icons"
+    try:
+        index = json.loads(read(folder / "index.json", "{}"))
+    except (ValueError, OSError):
+        return {}
+    if not isinstance(index, dict):
+        return {}
+    result = {}
+    for key, name in index.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[\w-]{1,80}\.png", name):
+            continue
+        path = folder / name
+        try:
+            if path.resolve().parent != folder.resolve() or path.stat().st_size > 262144:
+                continue
+            image = path.read_bytes()
+        except (OSError, RuntimeError):
+            continue
+        if image.startswith(b"\x89PNG\r\n\x1a\n"):
+            result[key] = "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+    return result
+
+
+CARD_BASE = {"alias": 122, "name": 88, "description": 109, "art": 42, "tone": 22}
+
+
+def load_card_style(prefs):
+    """Normalize legacy percentages once, preserving the old hide-at-zero option."""
+    shared = prefs.pop("cardScale", None)
+    old = prefs.pop("cardScales", {})
+    old["tone"] = prefs.pop("tone", None)
+    style = prefs.get("cardStyle", {})
+    result = {}
+    for part, base in CARD_BASE.items():
+        value = style.get(part)
+        if type(value) is not int or not 50 <= value <= 200:
+            previous = old.get(part, shared)
+            if type(previous) is not int or (part == "art" and previous == 0):
+                previous = base
+            value = max(50, min(200, round(previous * 100 / base)))
+        result[part] = value
+    result["showArt"] = style.get("showArt", old.get("art") != 0)
+    return result
 
 
 class Vault:
@@ -411,10 +456,7 @@ class Vault:
         self.with_plugins = with_plugins
         self.prefs = json.loads(read(DATA / "settings.json", "{}"))
         self.prefs.pop("grid", None)  # View mode now belongs to the open page.
-        # Use the former shared scale only when upgrading an existing library.
-        old_scale = self.prefs.pop("cardScale", 100)
-        scales = self.prefs.get("cardScales", {})
-        self.prefs["cardScales"] = {k: scales.get(k, old_scale) for k in CARD_PARTS}
+        self.prefs["cardStyle"] = load_card_style(self.prefs)
         self.rulefiles = {}
         self.rulewarnings = []
         try:
@@ -439,8 +481,10 @@ class Vault:
         self.scan(True)
 
     def scan(self, full=False, manual=None):
-        if full and self.with_plugins:
-            self.reg = registry()
+        if full:
+            self.card_icons = load_card_icons()
+            if self.with_plugins:
+                self.reg = registry()
         if full or (
             manual is None and time.monotonic() - getattr(self, "rules_updated", 0) > 55
         ):
@@ -689,20 +733,17 @@ class Vault:
             if type(d["fontSize"]) is not int or not 12 <= d["fontSize"] <= 28:
                 raise ValueError("正文字号应在 12 到 28 之间。")
             prefs["fontSize"] = d["fontSize"]
-        elif "cardScales" in d:
-            change = d["cardScales"]
-            if not isinstance(change, dict) or not change or not all(
-                part in CARD_PARTS
-                and type(size) is int
-                and (0 if part == "art" else 80) <= size <= 140
-                for part, size in change.items()
-            ):
-                raise ValueError("插图大小应在 0% 到 140% 之间，文字大小应在 80% 到 140% 之间。")
-            prefs["cardScales"] = {**prefs["cardScales"], **change}
-        elif "tone" in d:
-            if type(d["tone"]) is not int or not 0 <= d["tone"] <= 100:
-                raise ValueError("图标浓度应在 0 到 100 之间。")
-            prefs["tone"] = d["tone"]
+        elif "cardStyle" in d:
+            change = d["cardStyle"]
+            if not isinstance(change, dict) or not change:
+                raise ValueError("元素设置无效。")
+            for part, value in change.items():
+                if part == "showArt":
+                    if type(value) is not bool:
+                        raise ValueError("插图开关无效。")
+                elif part not in CARD_BASE or type(value) is not int or not 50 <= value <= 200:
+                    raise ValueError("元素设置应在 50% 到 200% 之间。")
+            prefs["cardStyle"] = {**prefs["cardStyle"], **change}
         elif "groups" in d:
             groups = d["groups"]
             allowed = {x["category"] for x in self.items.values() if not x["rule"]}
@@ -856,6 +897,8 @@ class Vault:
             errors=self.errors + self.rulewarnings,
             folders=self.manual_roots,
             head=self.head,
+            cardBase=CARD_BASE,
+            cardIcons={k: v for k, v in self.card_icons.items() if k in self.items},
             **self.prefs,
         )
 

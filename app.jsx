@@ -51,6 +51,7 @@ import {
   MessagesSquare,
   Shapes,
   Settings2,
+  SlidersHorizontal,
   Command,
   History,
   ArrowUpRight,
@@ -238,7 +239,19 @@ const artIcons = [
   "Search",
   "ArrowRightLeft",
 ];
-function CardArt({ item }) {
+function CardArt({ item, image }) {
+  const [failed, setFailed] = state(null);
+  if (image && failed !== image && !item.rule) {
+    return (
+      <img
+        className="art app-icon"
+        alt=""
+        draggable={false}
+        src={image}
+        onError={() => setFailed(image)}
+      />
+    );
+  }
   const id = artIcons.indexOf(item.icon);
   return id >= 0 && !item.rule ? (
     <Etching id={id} />
@@ -410,18 +423,28 @@ const cardParts = {
   name: "技能原名",
   description: "用途说明",
   art: "插图",
+  tone: "图标浓度",
+};
+const defaultStyle = {
+  alias: 100,
+  name: 100,
+  description: 100,
+  art: 100,
+  tone: 100,
+  showArt: true,
 };
 
-function ShelfSlider({ title, min, max, step = 1, value, preview, commit }) {
+function ShelfSlider({ title, value, preview, commit, disabled }) {
   return (
     <label className="tone">
       <span>{title}</span>
       <input
         type="range"
         aria-label={title}
-        min={min}
-        max={max}
-        step={step}
+        min={50}
+        max={200}
+        step={1}
+        disabled={disabled}
         value={value}
         aria-valuetext={value + "%"}
         onChange={(e) => preview(+e.target.value)}
@@ -460,10 +483,21 @@ function App() {
     [folderPath, setFolderPath] = state(""),
     [loaded, L] = state(false);
   const [jump, setJump] = state(null);
-  const [toneDraft, setTone] = state(null);
-  const [scaleDraft, setScale] = state({});
-  const scales = { ...data.cardScales, ...scaleDraft };
-  const tone = toneDraft ?? data.tone ?? 55;
+  const [settingsOpen, setSettingsOpen] = state(false);
+  const [styleDraft, setStyleDraft] = state({});
+  const style = { ...defaultStyle, ...data.cardStyle, ...styleDraft };
+  const scale = (part) =>
+    ((data.cardBase?.[part] ?? 100) * style[part]) / 10000;
+  const tone = scale("tone") * 100;
+  // Reserve space for the alias and caption even at maximum magnification.
+  const aliasHeight = Math.max(30, 18.6 * scale("alias"));
+  const aliasTop = aliasHeight > 36 ? 7 : 11;
+  const nameLine = Math.max(
+    1.12 * 20 * scale("name"),
+    Math.min(22.4, 1.3 * 20 * scale("name")),
+  );
+  const room = 134 - aliasTop - aliasHeight - 18.2 * scale("description");
+  const titleLines = Math.max(1, Math.min(3, Math.floor(room / nameLine)));
   const mix = (orig, quiet) =>
     "color-mix(in srgb, " + orig + " " + tone + "%, " + quiet + ")";
 
@@ -577,6 +611,12 @@ function App() {
       })
       .catch((error) => tell(error.message));
   };
+  const previewStyle = (change) =>
+    setStyleDraft((prev) => ({ ...prev, ...change }));
+  function saveStyle(change) {
+    previewStyle(change);
+    updateShelf({ cardStyle: change });
+  }
   effect(() => {
     main.current?.scrollTo(0, 0);
   }, [filter, query, sort, fullText]);
@@ -699,6 +739,7 @@ function App() {
   const to = (f) => {
     if (!leave()) return;
     F(f);
+    setSettingsOpen(false);
     Q("");
     I(null);
   };
@@ -765,7 +806,10 @@ function App() {
   }
   effect(() => {
     const onkey = (e) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        if (settingsOpen && !item && !modal) setSettingsOpen(false);
+        else close();
+      }
       if (e.ctrlKey && e.key === "k") {
         e.preventDefault();
         if (leave()) {
@@ -845,6 +889,8 @@ function App() {
     <div
       className="layout"
       style={{
+        "--icon-opacity": Math.min(1, 0.45 + style.tone * 0.0034),
+        "--icon-saturation": style.tone / 100,
         "--ink": mix("#154eac", "#b8c0ca"),
         "--mid": mix("#b5d5ff", "#f1f3f6"),
         "--light": mix("#eef5ff", "#fafbfc"),
@@ -963,31 +1009,15 @@ function App() {
             </label>
             <span className="stretch" />
             {!inRules && (
-              <div className="shelf-sliders">
-                {Object.entries(cardParts).map(([part, title]) => (
-                  <ShelfSlider
-                    key={part}
-                    title={title}
-                    min={part === "art" ? 0 : 80}
-                    max={140}
-                    value={scales[part] ?? 100}
-                    preview={(value) =>
-                      setScale((prev) => ({ ...prev, [part]: value }))
-                    }
-                    commit={(value) =>
-                      updateShelf({ cardScales: { [part]: value } })
-                    }
-                  />
-                ))}
-                <ShelfSlider
-                  title="图标浓度"
-                  min={0}
-                  max={100}
-                  value={tone}
-                  preview={setTone}
-                  commit={(tone) => updateShelf({ tone })}
-                />
-              </div>
+              <button
+                className="btn elements-toggle"
+                aria-expanded={settingsOpen}
+                aria-controls="element-settings"
+                onClick={() => setSettingsOpen((v) => !v)}
+              >
+                <SlidersHorizontal />
+                元素设置
+              </button>
             )}
             <button
               className="btn rescan"
@@ -1007,16 +1037,57 @@ function App() {
                 </span>
               )}
             </button>
+            {!inRules && settingsOpen && (
+              <div
+                className="shelf-sliders"
+                id="element-settings"
+                role="group"
+                aria-label="卡片元素设置"
+              >
+                {Object.entries(cardParts).map(([part, title]) => (
+                  <ShelfSlider
+                    key={part}
+                    title={title}
+                    value={style[part]}
+                    disabled={
+                      !style.showArt && (part === "art" || part === "tone")
+                    }
+                    preview={(value) => previewStyle({ [part]: value })}
+                    commit={(value) => saveStyle({ [part]: value })}
+                  />
+                ))}
+                <div className="element-actions">
+                  <label className="art-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={style.showArt}
+                      onChange={(e) => saveStyle({ showArt: e.target.checked })}
+                    />
+                    显示插图
+                  </label>
+                  <button
+                    className="restore-style"
+                    onClick={() => saveStyle(defaultStyle)}
+                  >
+                    <RotateCcw size={14} />
+                    恢复默认
+                  </button>
+                </div>
+              </div>
+            )}
           </header>
           <section
             ref={library}
             className="library gallery"
             style={{
-              "--alias-scale": (scales.alias ?? 100) / 100,
-              "--name-scale": (scales.name ?? 100) / 100,
-              "--description-scale": (scales.description ?? 100) / 100,
-              "--art-scale": (scales.art ?? 100) / 100,
-              "--title-lines": (scales.name ?? 100) <= 100 ? 3 : 2,
+              "--alias-scale": scale("alias"),
+              "--alias-height": aliasHeight + "px",
+              "--alias-top": aliasTop + "px",
+              "--name-scale": scale("name"),
+              "--description-scale": scale("description"),
+              "--art-scale": style.showArt ? scale("art") : 0,
+              "--title-lines": titleLines,
             }}
           >
             <div className="toolbar">
@@ -1142,8 +1213,11 @@ function App() {
                                 tell={tell}
                               />
                               <div className="info">
-                                {(x.rule || scales.art !== 0) && (
-                                  <CardArt item={x} />
+                                {(x.rule || style.showArt) && (
+                                  <CardArt
+                                    item={x}
+                                    image={data.cardIcons?.[x.id]}
+                                  />
                                 )}
                                 <div className="text">
                                   <strong>
@@ -1281,7 +1355,7 @@ function App() {
             aria-label={displayName(item)}
           >
             <div className="dhead">
-              <CardArt item={item} />
+              <CardArt item={item} image={data.cardIcons?.[item.id]} />
               <div className="stretch">
                 <h2>
                   {displayName(item)}
