@@ -239,6 +239,30 @@ class RuleFiles(unittest.TestCase):
         saved = m.Vault(False).prefs["cardStyle"]
         self.assertEqual((saved["tone"], saved["opacity"]), (0, 0))
 
+    def test_source_badge_is_local_and_independent_of_alias(self):
+        m.put(m.HOME / ".agents/skills/@org/demo/SKILL.md", "# Demo")
+        m.put(m.HOME / ".codex/skills/.system/helper/SKILL.md", "# Built-in")
+        v = m.Vault(False)
+        key = "skills/@org/demo"
+        x = v.items[key]
+        v.save(dict(x, alias="我的备注名", note="手写说明"))
+        head = v.head
+        path = m.DATA / "third-party.json"
+
+        def marked():
+            return [i for i in v.catalog()["items"] if i["thirdParty"]]
+
+        self.assertEqual(marked(), [])
+        m.put(path, m.dump([key, key, "missing", None, *v.items.keys()]))
+        (card,) = marked()
+        self.assertEqual((card["id"], card["alias"], card["note"]),
+                         (key, "我的备注名", "手写说明"))
+        for data in ("[]", "null", "bad json", "{}"):
+            m.put(path, data)
+            self.assertEqual(marked(), [])
+        self.assertEqual(v.head, head)
+        self.assertEqual(m.git("status", "--porcelain").strip(), "")
+
     def test_local_shelf_preferences(self):
         skill = m.HOME / ".agents/skills/demo/SKILL.md"
         m.put(skill, "# Demo")

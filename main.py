@@ -397,6 +397,15 @@ def decorate(key, x, presets=None):
     return result
 
 
+def load_third_party():
+    """Local card metadata only. Never infer authorship from user-editable names."""
+    try:
+        keys = json.loads(read(DATA / "third-party.json", "[]"))
+    except (OSError, ValueError):
+        return set()
+    return {k for k in keys if isinstance(k, str)} if isinstance(keys, list) else set()
+
+
 def load_card_icons():
     """Read optional local PNGs without adding them to saved documents or Git."""
     folder = DATA / "card-icons"
@@ -927,9 +936,14 @@ class Vault:
 
     def catalog(self):
         trash, trash_errors = self.trash.records()
+        third_party = load_third_party()
         return dict(
             trash=trash, trashErrors=trash_errors,
-            items=[decorate(k, x, self.presets) for k, x in self.items.items()],
+            items=[
+                dict(decorate(k, x, self.presets),
+                     thirdParty=x["kind"] == "个人" and k in third_party)
+                for k, x in self.items.items()
+            ],
             queue=([self.running[0]] if self.running else [])
             + [j[0] for j in self.jobs],
             aierror=self.aierror,

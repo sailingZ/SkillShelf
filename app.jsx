@@ -881,6 +881,7 @@ function App() {
       i.summary,
       i.note,
       i.category,
+      i.thirdParty ? "第三方" : "",
       i.recent,
       i.path,
       i.rule?.aliases?.join(" "),
@@ -1447,6 +1448,7 @@ function App() {
                                 x.rule ? "row entry" : "row entry tile"
                               }
                               aria-label={cardName(x)}
+                              aria-description={x.thirdParty ? "第三方" : undefined}
                               tabIndex={0}
                               onKeyDown={(e) => {
                                 if (
@@ -1465,6 +1467,9 @@ function App() {
                                 if (editingOnPress.current !== x.id) open(x);
                               }}
                             >
+                              {x.thirdParty && (
+                                <span className="source-badge">第三方</span>
+                              )}
                               <CardAlias
                                 item={x}
                                 onSave={saveAlias}

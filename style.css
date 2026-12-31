@@ -1315,6 +1315,19 @@ main:has(.elements-toggle) .search {
   width: 17px;
   height: 17px;
 }
+.cards .tile .source-badge {
+  position: absolute;
+  top: 14px;
+  right: 44px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #edf2f8;
+  color: #465f79;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .drawer {
   inset: 0;
   margin: auto;
@@ -1580,6 +1593,9 @@ footer .stretch {
 .cards .tile .alias-input {
   border: 0;
   outline: 1px solid #6495f3;
+}
+.cards .tile .source-badge + .card-alias {
+  max-width: calc(100% - var(--label-inset) - 84px);
 }
 .cards .tile .card-alias span {
   overflow: hidden;
